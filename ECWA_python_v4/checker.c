@@ -317,6 +317,46 @@ double synthesize(Data *data) {
   return diff_sum / energy;
 }
 
+
+/* ======================== FUNCTION 3 ======================== */
+
+void slowly_varying(Data *data) {
+  int Nw = data->num_waves;
+  int Nb = data->Nb;
+  int Nfr = data->Nfr;
+  int Nbg  = data->Nbg;
+  Wave *waves = data->waves;
+  double *BG = data->BG;
+  int w,k,i;
+
+  double BGmax = 0.0, BGdiff = 0.0;
+  
+  for (i=0; i<Nb; i++)
+    for (k=1; k < Nbg; k++) {
+     BGmax = fmax(BGmax, fabs(densematn_get(BG,Nb,i,k-1)));
+     BGdiff = fmax(BGdiff, fabs(densematn_get(BG,Nb,i,k)-densematn_get(BG,Nb,i,k-1)));
+    }
+  printf("  Maximum BG difference: %f\n", BGdiff/BGmax);
+
+  for (w=0; w<Nw; w++) {
+    int Nt = waves[w].Nt;
+    double mA = 0.0, msigma = 0.0, mv = 0.0;
+    double dA = 0.0, dsigma = 0.0, dv = 0.0;
+    for (k=1; k<Nt; k++) {
+      mA = fmax(dA, fabs(densematn_get(waves[w].A, 1, 0, k-1)));
+      dA = fmax(dA, fabs (densematn_get(waves[w].A, 1, 0, k)-densematn_get(waves[w].A, 1, 0, k-1)));
+      msigma = fmax(dsigma, fabs (densematn_get(waves[w].sigma, 1, 0, k-1)));
+      dsigma = fmax(dsigma, fabs (densematn_get(waves[w].sigma, 1, 0, k)-densematn_get(waves[w].sigma, 1, 0, k-1)));
+      mv = fmax(dv, fabs (densematn_get(waves[w].v, 1, 0, k-1)));
+      dv = fmax(dv, fabs (densematn_get(waves[w].v, 1, 0, k)-densematn_get(waves[w].v, 1, 0, k-1)));
+    }
+    printf("  Maximum A%d difference: %f\n", w, dA/mA);    
+    printf("  Maximum S%d difference: %f\n", w, dsigma/msigma);    
+    printf("  Maximum v%d difference: %f\n", w, dv/mv);    
+  }
+}
+
+
 /* ======================== MAIN ======================== */
 
 int main(int argc, char *argv[]) {
@@ -333,6 +373,7 @@ int main(int argc, char *argv[]) {
     double epsilon = synthesize(data);
 
     printf("residual energy fraction = %0.4f\n", epsilon);
+    slowly_varying(data);
 
     return 0;
 }
