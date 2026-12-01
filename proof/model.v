@@ -166,7 +166,7 @@ unfold nat_of_ord;
  clearbody i'; clear i; rename i' into i;
  clearbody j'; clear j; rename j' into j.
 rewrite /addn /muln Nat.Div0.mod_add; apply Nat.mod_small; lia.
-rewrite /addn /muln Nat.div_add; [ | congruence].
+rewrite /addn /muln Nat.div_add; [ congruence | ].
 rewrite Nat.div_small; lia.
 Qed.
 
@@ -592,14 +592,14 @@ replace (take (nat_of_ord k) (ord_enum (S Nfr)))
 rewrite foldl_cat; auto.
 rewrite <- (cat_take_drop (k-1) (take k (ord_enum (S Nfr)))).
 f_equal.
-rewrite take_takel. auto. lia.
+rewrite take_takel. lia. auto.
 replace (take (nat_of_ord k) (ord_enum (S Nfr))) with (take (addn 1 (subn k 1)) (ord_enum (S Nfr)))
   by (f_equal; lia).
 rewrite -take_drop.
 transitivity  [:: nth ord0 (ord_enum (S Nfr)) (nat_of_ord (@inord Nfr (k-1)))].
 f_equal. rewrite mv_mathcomp.nth_ord_enum'. auto.
 rewrite -(map_nth_iota ord0).
-2: rewrite mv_mathcomp.size_ord_enum; lia.
+rewrite mv_mathcomp.size_ord_enum; lia.
 simpl.
 f_equal.
 f_equal.
@@ -632,9 +632,9 @@ unfold θw_prev.
 rewrite eq_refl.
 rewrite -map_comp //.
 -
-rewrite (@take_nth _ (@ord0 Nfr)); [  |rewrite mv_mathcomp.size_ord_enum //].
+rewrite (@take_nth _ (@ord0 Nfr)); [ rewrite mv_mathcomp.size_ord_enum // | ].
 rewrite foldl_rcons.
-rewrite {}IHk; [ | lia].
+rewrite {}IHk; [ lia | ].
 unfold Pmodel.one_iterk.
 f_equal.
 +
@@ -655,7 +655,7 @@ f_equal.
 f_equal.
 simpl.
 unfold Fmodel.θw.
-rewrite inordK; [ | lia].
+rewrite inordK; [ lia | ].
 change (subn _ _) with O.
 rewrite take0.
 simpl.
@@ -790,7 +790,7 @@ Proof.
 unfold Pmodel.iterk.
 unfold Fmodel.energy_sum, Fmodel.diff_sum.
 fold Nfr. fold Nb.
-rewrite OK_iterk_partial; [ | lia].
+rewrite OK_iterk_partial; [ lia | ].
 unfold snd.
 do 2 f_equal; extensionality k; f_equal; f_equal; apply inord_val.
 Qed.

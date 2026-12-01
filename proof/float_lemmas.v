@@ -135,20 +135,23 @@ split; auto.
 clear H1.
 pose proof  (BofZ_correct (fprec Tdouble) (femax Tdouble) (fprec_gt_0 Tdouble) (fprec_lt_femax Tdouble) (Z.of_nat n)).
 rewrite Rlt_bool_true in H1.
-destruct H1 as [? _].
-rewrite <- H1 in H2.
--
-destruct (BofZ_exact (fprec Tdouble) (femax Tdouble) (fprec_gt_0 Tdouble) (fprec_lt_femax Tdouble) (Z.of_nat n)
-  ltac:(simpl; unfold Z.pow_pos; simpl; rep_lia)) as [? _].
-Lra.lra.
+
 -
 clear H0 H2 x.
 rewrite Generic_fmt.round_generic.
-rewrite Rbasic_fun.Rabs_pos_eq.
-simpl. apply RIneq.IZR_lt. rep_lia.
-apply RIneq.IZR_le. lia.
++
 apply (Lang_expr.generic_format_fexp_IZR (Z.of_nat n) (fprec Tdouble) (femax Tdouble)); try apply erefl.
 simpl; rep_lia.
++
+rewrite Rbasic_fun.Rabs_pos_eq.
+apply RIneq.IZR_le; clear; lia.
+apply RIneq.IZR_lt. simpl; rep_lia.
+-
+destruct H1 as [? _].
+rewrite <- H1 in H2.
+destruct (BofZ_exact (fprec Tdouble) (femax Tdouble) (fprec_gt_0 Tdouble) (fprec_lt_femax Tdouble) (Z.of_nat n)
+  ltac:(simpl; unfold Z.pow_pos; simpl; rep_lia)) as [? _].
+Lra.lra.
 Qed.
 
 Lemma Rabs_round_range: forall x n,
@@ -239,7 +242,7 @@ spec H2.
 destruct (BinarySingleNaN.Bnearbyint BinarySingleNaN.mode_DN _); auto.
 rewrite Binary.B2BSN_BSN2B.
 rewrite BinarySingleNaN.Bcompare_correct; auto.
-2: destruct (Zconst Tdouble i); try discriminate; simpl; auto.
+destruct (Zconst Tdouble i); try discriminate; simpl; auto.
 rewrite Binary.B2R_B2BSN.
 rewrite H0.
 rewrite FIX.round_FIX_IZR.
@@ -425,7 +428,7 @@ assert (Hd: (0 <= d <= 1)%R). {
  apply RIneq.IZR_le. lia.
 }
 rewrite Rlt_bool_true in H0.
-2:{ apply (Rabs_round_range d 1). clear; rep_lia. apply Hd. }
+apply (Rabs_round_range d 1). clear; rep_lia. apply Hd.
 assert (H3: (0 <= Generic_fmt.round Zaux.radix2 (SpecFloat.fexp prec emax) (BinarySingleNaN.round_mode BinarySingleNaN.mode_NE) d <= 1)%R). {
  clearbody d; clear - Hd.
  change 1%R with (IZR (Z.of_nat 1)).
@@ -447,9 +450,7 @@ assert (Hd'': (0 <= d' * IZR (Z.of_nat Nbg) <= IZR (Z.of_nat Nbg))%R). {
 rewrite EQbg in H0.
 set (d'' := (d' * _)%R) in Hd'', H0|-*.
 rewrite Rlt_bool_true in H0.
-2:{ clearbody d''; clear - Hd'' H1 .
-  apply (Rabs_round_range d'' Nbg). rep_lia.  auto.
-}
+   { clearbody d''; clear - Hd'' H1 .  apply (Rabs_round_range d'' Nbg). rep_lia.  auto. }
 destruct H0 as [EQy [FINy SIGNy]].
 change (Binary.Bmult _ _ _ _ _ _ _ _) with y in EQy, FINy, SIGNy.
 rewrite FINd FINk FINbg /= in FINy.
