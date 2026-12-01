@@ -5,8 +5,8 @@ run: checker
 	./checker results/run3433data
 	./checker results/run3443data
 
-checker_new.o: checker_new.c densemat.h
-	gcc -c -O2 -DCHECK_AGAINST_REF checker_new.c
+checker.o: checker.c densemat.h
+	gcc -c -O2 checker.c
 
 densemat.o: densemat.c densemat.h alloc.h
 	gcc -c -O2 densemat.c
@@ -14,8 +14,8 @@ densemat.o: densemat.c densemat.h alloc.h
 alloc.o: alloc.c alloc.h
 	gcc -c -O2 alloc.c
 
-checker: checker_new.o densemat.o alloc.o
-	gcc checker_new.o densemat.o alloc.o -o checker -lm
+checker: checker.o densemat.o alloc.o
+	gcc checker.o densemat.o alloc.o -o checker -lm
 
 LAPROOF= $(OPAM_SWITCH_PREFIX)/lib/coq/user-contrib/LAProof/C
 
