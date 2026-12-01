@@ -11,7 +11,6 @@ typedef struct {
     double *A;
     double *sigma;
     double *v;
-    double *t;
     int Nt;
     double theta0;
 } Wave;
@@ -189,13 +188,6 @@ Data* load_all_data(const char *dir) {
         snprintf(path, sizeof(path), "%s/wave_sys_%d/v.csv", dir, i);
         v = read_csv_vector(path, &Nt);
 
-        /* Create shared time vector */
-        t = malloc(Nt * sizeof(double));
-        double dt_dummy = (double)(data->Nfr - 1) / (double)(Nt - 1);
-        for (int k = 0; k < Nt; k++) {
-            t[k] = k * dt_dummy;
-        }
-
         /* K = number of A_{g}c{c} components (counted from the g=1 row) */
         for (c = 1; ; c++) {
             snprintf(pathA, sizeof(pathA), "%s/wave_sys_%d/A_1c%d.csv", dir, i, c);
@@ -251,7 +243,6 @@ Data* load_all_data(const char *dir) {
             }
 
             w->v = v;                           /* shared by the system */
-            w->t = t;
             w->Nt = Nt;
             w->theta0 = th0[g];
 
