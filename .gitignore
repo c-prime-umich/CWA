@@ -60,3 +60,17 @@ analyzer/plots/*.png
 
 # experiment outputs: re-fitted hypothesis sweeps (regenerate with fit_map.jl / fit_variants.jl)
 analyzer/data_refit*/
+
+ECWA_python_v4/.machone-structure
+
+# agent runtime artifacts (Mach 2 Eigen sessions): run root (plans, logs, study
+# outputs, backups), container-local Linux venv
+.machone/
+.venv-linux/
+
+# Python bytecode caches
+__pycache__/
+*.pyc
+
+.machone/
+.venv/

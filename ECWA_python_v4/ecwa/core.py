@@ -17,6 +17,7 @@ import numpy as np
 from common.interp import interp1
 
 __all__ = ["periodic_gaussian", "gauss_syn_func_resolved", "clean_xt",
+           "resample_bg", "checker_bg_on_frames",
            "fillna_linear", "movmean", "checker", "add_wave", "xt_prepper"]
 
 _TWO_PI = 2.0 * np.pi
@@ -58,6 +59,43 @@ def clean_xt(XT, win=20):
         Xt[:, c0:Nfr] = block - block.min(axis=1, keepdims=True)
     Xt[Xt < 0] = 0
     return Xt
+
+
+def resample_bg(BG, factor=2):
+    """Linearly interpolate the reduced background columns onto a finer grid.
+
+    ``BG`` is ``(Nb, N)`` -- the every-``win``-th background columns that are
+    saved to ``BG.csv``.  Returns ``(Nb, factor*(N-1)+1)``: the original
+    columns are kept and ``factor - 1`` linearly-interpolated columns are
+    inserted between consecutive ones.  For ``factor=2`` (the production use)
+    the background sits on a half-window grid (10 frames for win=20); each
+    consecutive-column difference -- the quantity behind the checker's
+    Maximum/Mean BG difference -- is exactly halved while the underlying
+    W=20 background values are unchanged.
+    """
+    BG = np.asarray(BG, float)
+    if factor < 1:
+        raise ValueError("factor must be >= 1")
+    if factor == 1:
+        return BG
+    N = BG.shape[1]
+    xf = np.arange(factor * (N - 1) + 1, dtype=float) / factor
+    return np.stack([np.interp(xf, np.arange(N, dtype=float), row) for row in BG],
+                    axis=0)
+
+
+def checker_bg_on_frames(BG, Nfr):
+    """Resample the saved BG columns onto all frames with the checker's mapping.
+
+    ``checker.c synthesize()`` uses, for frame ``k``, BG column
+    ``int(k/(Nfr-1) * (Nbg-1))`` (same column for every sensor).  This
+    reproduces that mapping exactly: ``BG`` (Nb, Nbg) as saved to ``BG.csv``
+    -> (Nb, Nfr), i.e. the background as the checker consumes it, for plots.
+    """
+    BG = np.asarray(BG, float)
+    Nbg = BG.shape[1]
+    cols = ((np.arange(Nfr, dtype=float) / (Nfr - 1)) * (Nbg - 1)).astype(int)
+    return BG[:, cols]
 
 
 def fillna_linear(x):
@@ -126,9 +164,13 @@ def add_wave(XT_syn, Nfr, thetap_syn, theta0_start, v, A, sigma, dt, win=20):
         XT_syn[:, 0] += periodic_gaussian(thetap_syn, th0, Ag[0], sg[0])
         theta0 = th0
         for i in range(2, Nfr + 1):                 # 1-based frame index
-            A_it = interp1(t_dummy, Ag, float(i))
-            sigma_it = interp1(t_dummy, sg, float(i))
-            v_it = interp1(t_dummy, v, float(i - 1))
+            # extrap=True: when win does not divide Nfr-1 (e.g. win=12 for
+            # Nfr=10001), the last frames query past t_dummy[-1]; linearly
+            # extrapolate the (double-smoothed, near-linear) tail instead of
+            # returning NaN.  In-range behaviour is unchanged.
+            A_it = interp1(t_dummy, Ag, float(i), extrap=True)
+            sigma_it = interp1(t_dummy, sg, float(i), extrap=True)
+            v_it = interp1(t_dummy, v, float(i - 1), extrap=True)
             theta0 = theta0 + v_it * dt
             XT_syn[:, i - 1] += periodic_gaussian(thetap_syn, theta0, A_it, sigma_it)
     return XT_syn
