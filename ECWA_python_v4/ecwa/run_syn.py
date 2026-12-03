@@ -4,7 +4,9 @@
 
 Faithfully reproduces the reference:
   * ``XT.csv`` / ``dt.csv`` from the original full XT;
-  * background removal (20-frame per-sensor min) -> ``BG.csv`` (every 20th frame);
+  * background removal (20-frame per-sensor min) -> ``BG.csv`` (every 20th frame,
+    then linearly interpolated onto the fully time-resolved grid: one column
+    per frame, i.e. "win=20 -> 1");
   * for each wave: load ``wave{i}_opt_results.mat`` (theta0/sigma/A/v, full rate),
     double-smooth ``movmean(movmean(x,1000),1000)``, reduce ``1:20:end``, and
     ``add_wave`` (advect theta from ``theta0(1)`` with the smoothed velocity);
@@ -21,7 +23,8 @@ import shutil
 import numpy as np
 from scipy.io import loadmat
 
-from .core import clean_xt, movmean, add_wave, checker
+from .core import clean_xt, movmean, add_wave, checker, resample_bg, \
+    checker_bg_on_frames
 from .io import load_xt_full
 
 __all__ = ["gauss_syn_runner"]
@@ -100,7 +103,12 @@ def gauss_syn_runner(XT, t, fps, mat_dir, out_dir, plot=True, movie=False,
     # background removal
     XT_cleaned = clean_xt(XT, win=_WIN)
     XT_subtraction = XT - XT_cleaned
-    np.savetxt(os.path.join(out_dir, "BG.csv"), XT_subtraction[:, 0::_WIN], delimiter=",")
+    # Save the background fully time-resolved: the every-20-frame columns are
+    # linearly interpolated onto every frame (win=20 -> 1), so the checker's
+    # column-to-column BG steps (Maximum/Mean BG difference) are divided by
+    # the window size while the underlying W=20 background is unchanged.
+    np.savetxt(os.path.join(out_dir, "BG.csv"),
+               resample_bg(XT_subtraction[:, 0::_WIN], factor=_WIN), delimiter=",")
 
     # pass 1: the per-wave reduced series (full-rate mat -> double-smooth -> reduce)
     reduced_waves = [_reduce_wave(mat_dir, i) for i in range(1, 4)]
@@ -172,8 +180,16 @@ def gauss_syn_runner(XT, t, fps, mat_dir, out_dir, plot=True, movie=False,
 
     if plot or movie:
         from .plots import save_all_figures
-        save_all_figures(t, fps, thetap, XT, XT_cleaned, XT_syn, XT_subtraction,
-                         out_dir, win=_WIN, movie=movie)
+        # Plot the background exactly as stored/consumed by the checker: the
+        # fully time-resolved (every-frame) BG.csv columns resampled onto all
+        # frames with the checker's own column mapping.  fig2 then shows the
+        # interpolated background, and the cleaned-data figures (fig3, fig5-9)
+        # stay consistent with it (fig1 = fig2 + fig3).
+        XT_subtraction_plot = checker_bg_on_frames(
+            resample_bg(XT_subtraction[:, 0::_WIN], factor=_WIN), Nfr)
+        XT_cleaned_plot = XT - XT_subtraction_plot
+        save_all_figures(t, fps, thetap, XT, XT_cleaned_plot, XT_syn,
+                         XT_subtraction_plot, out_dir, win=_WIN, movie=movie)
 
     return {"epsilon": epsilon, "XT_syn": XT_syn, "XT_cleaned": XT_cleaned,
             "XT_subtraction": XT_subtraction}

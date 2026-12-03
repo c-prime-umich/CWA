@@ -330,13 +330,21 @@ void slowly_varying(Data *data) {
   int w,k,i;
 
   double BGmax = 0.0, BGdiff = 0.0;
-  
+  double BGdiff_sum = 0.0;
+  long BGdiff_n = 0;
+
   for (i=0; i<Nb; i++)
     for (k=1; k < Nbg; k++) {
-     BGmax = fmax(BGmax, fabs(densematn_get(BG,Nb,i,k-1)));
-     BGdiff = fmax(BGdiff, fabs(densematn_get(BG,Nb,i,k)-densematn_get(BG,Nb,i,k-1)));
+      double d = fabs(densematn_get(BG,Nb,i,k)-densematn_get(BG,Nb,i,k-1));
+      BGmax = fmax(BGmax, fabs(densematn_get(BG,Nb,i,k-1)));
+      BGdiff = fmax(BGdiff, d);
+      BGdiff_sum += d;
+      BGdiff_n++;
     }
   printf("  Maximum BG difference: %f\n", BGdiff/BGmax);
+  /* mean of the same |BG[k]-BG[k-1]| differences (columns 0..Nbg-2 set),
+     normalized by the same BGmax, so it is comparable with the max */
+  printf("  Mean BG difference: %f\n", (BGdiff_sum/BGdiff_n)/BGmax);
 
   for (w=0; w<Nw; w++) {
     int Nt = waves[w].Nt;
@@ -372,7 +380,7 @@ int main(int argc, char *argv[]) {
 
     double epsilon = synthesize(data);
 
-    printf("residual energy fraction = %0.4f\n", epsilon);
+    printf("residual energy fraction = %0.6f\n", epsilon);
     slowly_varying(data);
 
     return 0;
