@@ -146,7 +146,7 @@ Definition interpolate_spec :=
     SEP(densematn sh (map_mx Some y) yp)
   POST [ tdouble ] let (Nt,Hty) := Y in let '(Ht,y):=Hty in let (Nfr,Hfrk) := K in let '(Hfr,k) := Hfrk in  
     PROP ()
-    RETURN (Vfloat (interpolate Hfr Ht y k) )
+    RETURN (Vfloat (Fmodel.interpolate Hfr Ht y k) )
     SEP(densematn sh (map_mx Some y) yp).
 
 Definition synthesize_spec :=

@@ -60,36 +60,6 @@ Definition interp_aux (n Nfr: nat) (k: nat) : nat :=
   Z.to_nat (Binary.Btrunc _ _ (BFLOOR (BMULT (BDIV (Zconst _ (Z.of_nat k)) (Zconst _ (Z.of_nat Nfr))) 
                                                                (Zconst Tdouble (Z.of_nat n))))).
 
-Lemma interp_aux1: forall [Nfr n]  (Hfr: 1 < Z.of_nat (Nfr.+1)<=Int.max_signed) (Hn: Z.of_nat (n.+1) <= Int.max_signed) (k: 'I_Nfr.+1) ,
-    is_true (leq (S (interp_aux n Nfr k)) (n.+1)).
-Proof.
-intros.
-unfold interp_aux.
-set (x := BMULT _ _).
-destruct (interpolate_range Hfr Hn k).
-fold x in H,H0. destruct H0. clearbody x.
-pose proof Btrunc_range_pos (Z.of_nat n) (BFLOOR x) ltac:(rep_lia).
-spec H2; [ clear H2; split | ].
--
-clear - H H0.
-apply BFLOOR_le'; auto.
-compute; split; congruence.
--
-apply Fle_trans with x; auto.
-apply BFLOOR_le; auto.
--
-spec H2. apply BFLOOR_finite; auto.
-lia.
-Qed.
-
-Definition interpolate [n Nfr: nat] (Hfr: 1 < Z.of_nat (Nfr.+1)<=Int.max_signed) (Hn: Z.of_nat (n.+1) <= Int.max_signed)  (y: 'rV[ftype Tdouble]_n.+1) (k: 'I_Nfr.+1) : ftype Tdouble :=
-  let a := BMULT (BDIV (Zconst _ (Z.of_nat k)) (Zconst _ (Z.of_nat Nfr))) (Zconst Tdouble (Z.of_nat n)) in
-  let j := Binary.Btrunc _ _ (BFLOOR a) in
-  let j' := @Ordinal n.+1 (Z.to_nat j) (interp_aux1 Hfr Hn k) in
-  (if  (Z.to_nat (j + 1) < n.+1)%N as b return (leq (S (Z.to_nat (j + 1))) n.+1 = b -> ftype Tdouble)
-   then fun H0 :  (Z.to_nat (j + 1) < n.+1)%N = true => ((Zconst _ (j+1) - a) * y ord0 j' + (a-Zconst _ j) * y ord0 (Ordinal H0))%F64
-   else fun=> y ord0 j') erefl.
-
 Lemma getBG_col: forall [Nfr Nbg: nat]
     (H0: 1 < Z.of_nat (S Nfr) <= Int.max_signed)
     (H1: Z.of_nat (S Nbg) <= Int.max_signed)
@@ -184,6 +154,36 @@ Qed.
 
 Module Fmodel.
 
+Lemma interp_aux1: forall [Nfr n]  (Hfr: 1 < Z.of_nat (Nfr.+1)<=Int.max_signed) (Hn: Z.of_nat (n.+1) <= Int.max_signed) (k: 'I_Nfr.+1) ,
+    is_true (leq (S (interp_aux n Nfr k)) (n.+1)).
+Proof.
+intros.
+unfold interp_aux.
+set (x := BMULT _ _).
+destruct (interpolate_range Hfr Hn k).
+fold x in H,H0. destruct H0. clearbody x.
+pose proof Btrunc_range_pos (Z.of_nat n) (BFLOOR x) ltac:(rep_lia).
+spec H2; [ clear H2; split | ].
+-
+clear - H H0.
+apply BFLOOR_le'; auto.
+compute; split; congruence.
+-
+apply Fle_trans with x; auto.
+apply BFLOOR_le; auto.
+-
+spec H2. apply BFLOOR_finite; auto.
+lia.
+Qed.
+
+
+Definition interpolate [n Nfr: nat] (Hfr: 1 < Z.of_nat (Nfr.+1)<=Int.max_signed) (Hn: Z.of_nat (n.+1) <= Int.max_signed)  (y: 'rV[ftype Tdouble]_n.+1) (k: 'I_Nfr.+1) : ftype Tdouble :=
+  let a := BMULT (BDIV (Zconst _ (Z.of_nat k)) (Zconst _ (Z.of_nat Nfr))) (Zconst Tdouble (Z.of_nat n)) in
+  let j := Binary.Btrunc _ _ (BFLOOR a) in
+  let j' := @Ordinal n.+1 (Z.to_nat j) (interp_aux1 Hfr Hn k) in
+  (if  (Z.to_nat (j + 1) < n.+1)%N as b return (leq (S (Z.to_nat (j + 1))) n.+1 = b -> ftype Tdouble)
+   then fun H0 :  (Z.to_nat (j + 1) < n.+1)%N = true => ((Zconst _ (j+1) - a) * y ord0 j' + (a-Zconst _ j) * y ord0 (Ordinal H0))%F64
+   else fun=> y ord0 j') erefl.
 Section DATA.
 Variable D: Data.t.
 Let Nb := Data.Nb D.
@@ -195,17 +195,18 @@ Let Hfr: 1 < Z.of_nat (Data.Nfr D).+1 /\ Z.of_nat ((Data.Nb D).+1 * (Data.Nfr D)
 Let Hbg : Z.of_nat (Nb.+1 * Nbg.+1) <= Int.max_signed := Data.Hbg D.
 Let Nw : nat := seq.size waves.
 Let dt := Data.dt D.
+Let Hfr': 1 < Z.of_nat (Nfr.+1) <= Int.max_signed := N_range Hfr.
 
 Definition W : 'cV[Wave.t]_Nw := \col_w seq.nth a_wave waves w.
 
 Definition v (w: 'I_Nw) (k: 'I_Nfr.+1) : ftype Tdouble :=
-   interpolate  (N_range Hfr) (Wave.Hn (W w ord0)) (Wave.v (W w ord0)) k.
+   interpolate  Hfr' (Wave.Hn (W w ord0)) (Wave.v (W w ord0)) k.
 
 Definition A (w: 'I_Nw) (k: 'I_Nfr.+1) : ftype Tdouble :=
-   interpolate  (N_range Hfr) (Wave.Hn (W w ord0)) (Wave.A (W w ord0)) (inord k).
+   interpolate Hfr' (Wave.Hn (W w ord0)) (Wave.A (W w ord0)) (inord k).
 
 Definition σ  (w: 'I_Nw) (k: 'I_Nfr.+1) : ftype Tdouble :=
-   interpolate  (N_range Hfr) (Wave.Hn (W w ord0)) (Wave.σ (W w ord0)) (inord k).
+   interpolate Hfr' (Wave.Hn (W w ord0)) (Wave.σ (W w ord0)) (inord k).
 
 Definition θw  (w: 'I_Nw) (k: 'I_Nfr.+1) : ftype Tdouble :=
   foldl (fun (x: ftype Tdouble) (j: 'I_Nfr.+1) => range2pi (x + v w j * dt)%F64) (Wave.θ0 (W w ord0)) (take k (ord_enum Nfr.+1)).
@@ -234,6 +235,22 @@ End DATA.
 End Fmodel.
 
 Module Rmodel.
+
+
+Coercion Z.of_nat : nat >-> Z.
+Import Rdefinitions Rcomplements.
+
+Coercion IZR: Z >-> R.
+Coercion FT2R: ftype >-> R.
+
+
+Definition interpolate [n Nfr: nat]
+         (y: 'rV[ftype Tdouble]_n.+1) (k: 'I_Nfr.+1) : R :=
+  let a := (k / IZR Nfr)*n in let j := floor a
+    in  if (j <? n)%Z 
+         then ((j+1)-a) * y ord0 (inord (Z.to_nat j)) + (a-j)*(y ord0 (inord (Z.to_nat j+1)))
+         else  y ord0 (inord (Z.to_nat j)).
+
 Section DATA.
 Variable D: Data.t.
 Let Nb := Data.Nb D.
@@ -241,33 +258,21 @@ Let Nfr := Data.Nfr D.
 Let Nbg := Data.Nbg D.
 Let BG := Data.BG D.
 Let waves := Data.waves D.
-Let Hfr: 1 < Z.of_nat (Data.Nfr D).+1 /\ Z.of_nat ((Data.Nb D).+1 * (Data.Nfr D).+1) <= Int.max_signed := Data.Hfr D.
-Let Hfr':  1 < Z.of_nat Nfr.+1 /\  Z.of_nat (S Nfr) <= Int.max_signed := N_range Hfr.
-Let Hbg : Z.of_nat (Nb.+1 * Nbg.+1) <= Int.max_signed := Data.Hbg D.
+Let Hfr: (1 < Z.of_nat (Data.Nfr D).+1 /\ Z.of_nat ((Data.Nb D).+1 * (Data.Nfr D).+1) <= Int.max_signed)%Z := Data.Hfr D.
+Let Hfr':  (1 < Z.of_nat Nfr.+1 /\  Z.of_nat (S Nfr) <= Int.max_signed)%Z := N_range Hfr.
+Let Hbg : (Z.of_nat (Nb.+1 * Nbg.+1) <= Int.max_signed)%Z := Data.Hbg D.
 Let Nw : nat := seq.size waves.
 Let dt := Data.dt D.
-Import Rdefinitions Rcomplements.
-Import Fmodel.
-
-Coercion Z.of_nat : nat >-> Z.
-Coercion IZR: Z >-> R.
-Coercion FT2R: ftype >-> R.
-
-Definition interpolate [n Nfr: nat] (Hfr: (1 < Z.of_nat (Nfr.+1)<=Int.max_signed)%Z) (Hn: (Z.of_nat (n.+1) <= Int.max_signed)%Z)
-         (y: 'rV[ftype Tdouble]_n.+1) (k: 'I_Nfr.+1) : R :=
-  let a := (k / IZR Nfr)*n in let j := floor a
-    in  if (j <? n)%Z 
-         then ((j+1)-a) * y ord0 (inord (Z.to_nat j)) + (a-j)*(y ord0 (inord (Z.to_nat j+1)))
-         else  y ord0 (inord (Z.to_nat j)).
+Let W := Fmodel.W D.
 
 Definition v (w: 'I_Nw) (k: 'I_Nfr.+1) : R :=
-   interpolate  Hfr' (Wave.Hn (W D w ord0)) (Wave.v (W D w ord0)) k.
+   interpolate (Wave.v (Fmodel.W D w ord0)) k.
 
 Definition A (w: 'I_Nw) (k: 'I_Nfr.+1) : R :=
-   interpolate Hfr' (Wave.Hn (W D w ord0)) (Wave.A (W D w ord0)) (inord k).
+   @interpolate _ Nfr (Wave.A (W w ord0)) (inord k).
 
 Definition σ (w: 'I_Nw) (k: 'I_Nfr.+1) : R :=
-   interpolate  Hfr' (Wave.Hn (W D w ord0)) (Wave.σ (W D w ord0)) (inord k).
+   @interpolate _ Nfr (Wave.σ (W w ord0)) (inord k).
 
 Definition range2pi (x: R) : R :=
             x-L*floor(x/L).
@@ -276,7 +281,7 @@ Definition wrap (x: R) : R :=
      range2pi (x+Rtrigo1.PI) - Rtrigo1.PI .
 
 Definition θw (w: 'I_Nw) (k: 'I_Nfr.+1) : R :=
-  foldl (fun (x: R) (j: 'I_Nfr.+1) => range2pi (x + v w j * FT2R dt)) (FT2R (Wave.θ0 (W D w ord0))) (take k (ord_enum Nfr.+1)).
+  foldl (fun (x: R) (j: 'I_Nfr.+1) => range2pi (x + v w j * FT2R dt)) (FT2R (Wave.θ0 (W w ord0))) (take k (ord_enum Nfr.+1)).
 
 Definition dx (w: 'I_Nw) (i: 'I_Nb.+1) (k: 'I_Nfr.+1) : R :=
      wrap ( i * (L / IZR Nb.+1) - θw w k).
@@ -287,7 +292,7 @@ Definition waveform (w: 'I_Nw) (i: 'I_Nb.+1) (k: 'I_Nfr.+1) : R :=
 Definition signal  (i: 'I_Nb.+1) (k: 'I_Nfr.+1) : R :=
   \big[Rplus/0]_(w' < 1+Nw) 
           match split w' with
-           | inl _ => FT2R (BGval D i k)
+           | inl _ => FT2R (Fmodel.BGval D i k)
            | inr w => waveform w i k
            end.
 
@@ -320,8 +325,8 @@ Let Nw : nat := seq.size waves.
 Definition waveform (k: 'I_Nfr.+1)  (θw: Values.val * Wave.t) : 'cV[ftype Tdouble]_Nb.+1 :=
  match θw with
  | (Vfloat θ, w) => 
-  let A := interpolate Hfr' (Wave.Hn w) (Wave.A w) k in
-  let σ := interpolate Hfr' (Wave.Hn w) (Wave.σ w) k in
+  let A := Fmodel.interpolate Hfr' (Wave.Hn w) (Wave.A w) k in
+  let σ := Fmodel.interpolate Hfr' (Wave.Hn w) (Wave.σ w) k in
   \col_i 
    let dx := wrap (BMINUS (BMULT (Zconst Tdouble (Z.of_nat i)) (BDIV L (Zconst _ (Z.of_nat Nb.+1)))) θ) in
      BMULT A (Bexp (BOPP (BDIV (BMULT dx dx) (BMULT (Zconst _ 2) (BMULT σ σ)))))
@@ -331,7 +336,7 @@ Definition waveform (k: 'I_Nfr.+1)  (θw: Values.val * Wave.t) : 'cV[ftype Tdoub
 Definition updateθ  (k: 'I_Nfr.+1) (θw: Values.val * Wave.t) : Values.val * Wave.t :=
  match θw with
  | (Vfloat θ, w) =>
-  let v := interpolate Hfr' (Wave.Hn w) (Wave.v w) (@inord Nfr (k-1)%N) in
+  let v := Fmodel.interpolate Hfr' (Wave.Hn w) (Wave.v w) (@inord Nfr (k-1)%N) in
    (Vfloat (range2pi (@BPLUS _ Tdouble θ (BMULT v dt))), w)
  | (_, w) => (Vundef, w)
  end.
@@ -568,7 +573,7 @@ assert (u=v); [ | congruence].
 subst u v.
 f_equal.
 f_equal.
-set (f := interpolate _ _ _).
+set (f := Fmodel.interpolate _ _ _).
 fold dt. fold Nfr.
 set (r := fun _ => _).
 change (range2pi _) with (r (foldl r (Wave.θ0 w) (take (nat_of_ord (@inord Nfr (subn (nat_of_ord k) 1))) (ord_enum (S Nfr))))

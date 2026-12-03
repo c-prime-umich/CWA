@@ -360,7 +360,7 @@ Definition MAXW_eq: MAXW=100 := proj2_sig (opaque_constant 100).
 Hint Rewrite MAXW_eq: rep_lia.
 
 Definition updateθ_ [Nfr: nat] (Hfr: 1 < Z.of_nat (S Nfr) <= Int.max_signed) (k: 'I_(S Nfr)) (dt: ftype Tdouble) (θ: ftype Tdouble) (w : Wave.t) : ftype Tdouble :=
-  let v := interpolate Hfr (Wave.Hn w) (Wave.v w) (@inord Nfr (ssrnat.subn k 1)) in
+  let v := Fmodel.interpolate Hfr (Wave.Hn w) (Wave.v w) (@inord Nfr (ssrnat.subn k 1)) in
    range2pi (@BPLUS _ Tdouble θ (BMULT v dt)).
 
 Definition force_float (v: val) : ftype Tdouble := 
@@ -701,8 +701,8 @@ assert (Hθ'': map snd (θw'' i) = map fst wx). { subst θw''. simpl. specialize
 deadvars!.
 forward_if 
   (PROP ( )
-   LOCAL (temp _sigma (Vfloat (interpolate (N_range Hfr) Hn σ (Ordinal Hk)));
-    temp _A (Vfloat (interpolate (N_range Hfr) Hn A (Ordinal Hk)));
+   LOCAL (temp _sigma (Vfloat (Fmodel.interpolate (N_range Hfr) Hn σ (Ordinal Hk)));
+    temp _A (Vfloat (Fmodel.interpolate (N_range Hfr) Hn A (Ordinal Hk)));
    temp _Nt (Vint (Int.repr (Z.pos (PosDef.Pos.of_succ_nat N)))); temp _w (Vint (Int.repr w));
    temp _a (Vfloat (seq.foldl BPLUS (fun_of_matrix BG i' j') (sublist 0 w ew))); temp _i (Vint (Int.repr i));
    temp _bg_col (Vint (Int.repr (Z.of_nat (nat_of_ord j')))); temp _k (Vint (Int.repr k));
@@ -802,7 +802,7 @@ rewrite Znth_app1 by list_solve.
 replace (w - _) with 0 by list_solve.
 rewrite sublist_len_1 by list_solve.
 rewrite Znth_0_cons.
-set (vt := interpolate _ _ v _).
+set (vt := Fmodel.interpolate _ _ v _).
 generalize H1; unfold iteri_upto at 1. simpl seq.foldl. intros Hx; inv Hx.
 assert (is_float (fst (Znth w θw'))). {
  apply Hk0 in H6. rewrite Forall_Znth in H6. apply H6. list_solve.
@@ -850,7 +850,7 @@ simpl in H7. subst v0. clear H5.
 simpl.
 f_equal.
 f_equal.
-replace (interpolate _ _ _ _) with vt. auto.
+replace (Fmodel.interpolate _ _ _ _) with vt. auto.
 subst vt.
 assert (Znth w (map snd θw') = Znth w (map fst wx)) by list_solve.
 rewrite !Znth_map in H5 by list_solve.
@@ -941,7 +941,7 @@ rewrite !map_app, !Znth_app1 by list_solve.
     assert (w' = fst (Znth w wx)). transitivity (Znth w (map fst wx)). rewrite <- Hθ'. rewrite Znth_map by list_solve. rewrite H9; auto. list_solve.
     subst w'.
     rewrite H3. simpl.
-    set (y := interpolate _ _ _ _). clearbody y.
+    set (y := Fmodel.interpolate _ _ _ _). clearbody y.
     unfold iteri_upto in H1. simpl in H1. inv H1.
     spec Hk0; [ lia |].
     rewrite Forall_Znth in Hk0. specialize (Hk0 w ltac:(list_solve)).
@@ -967,7 +967,7 @@ rewrite !map_app, !Znth_app1 by list_solve.
   prove_float_exprs_equal.
  ++
  forward.
- pose (σ' := interpolate (N_range Hfr) Hn σ (Ordinal Hk)).
+ pose (σ' := Fmodel.interpolate (N_range Hfr) Hn σ (Ordinal Hk)).
  pose (exparg := BOPP (BDIV (BMULT (wrap iLBθ) (wrap (iLBθ))) (BMULT (Zconst _ 2) (BMULT σ' σ')))).
  freeze FR1 := - .
  forward_call exparg. simpl firstn.

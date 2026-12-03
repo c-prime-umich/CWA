@@ -84,7 +84,7 @@ provers} to automate many steps of the proof.
 
 We formally verify the verifier, not the analyzer.  We believe the analyzer is correct, but it need not
 be \emph{proved} correct, since any hypothesis it proposes can be independently checked by the verifier.
-Furthermore, this arrangement allows continued improvements of the analyzer's
+Furthermore, this arrangement allows continued improvements of the analyzer
 (to describe a set of waves that more accurately account for the input data) without
 altering the verifier or its proof.
 
@@ -248,7 +248,33 @@ void synthesize(Data *data, double *S) {
 
 \section{Proving correctness of the verifier}
 
-not done yet 
+Formal verification of the correctness of numerical software is typically done in three layers:
+\begin{enumerate}
+\item Prove that the C program correctly and exactly implements a floating-point functional model of the algorithm;
+\item Prove that the floating-point functional model approximates a real-valued discrete-time, discrete-space algorithm to tolerance $\tau_1$;
+\item Prove that the discrete real-valued algorithm approximates the solution to the equations of interest to tolerance $\tau_2$.
+\end{enumerate}
+Then (with appropriate justification, proved formally) we combine $\tau_1+\tau_2=\tau$ to yield a proof that the C program
+correctly finds a solution with tolerance $\tau$.
+
+We follow this procedure.  In all of these proofs we will need to assume some bounds on the data values
+(such as the velocities and amplitudes of waves).  We have also mentioned ``slowly varying functions of time;''
+it is useful to have bounds on  (for example) $A_{w,j+1}-A_{w,j}$, because this gives us bounds on (for example)
+interpolation error.
+
+
+\subsection{Correctness of the C program}
+done by VST . . .
+
+\subsection{Floating-point round-off analysis}
+
+
+\subsection{Accuracy of the discrete algorithm}
+
+. . . interpolation . . .
+
+
+
 
 \bibliographystyle{plain}
 \bibliography{CWA}
