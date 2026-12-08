@@ -649,7 +649,7 @@ forward; rewrite <- ?MAXW_eq;
 entailer!!. 
 entailer!. clear - H20; destruct H20; auto.
 cbv match.
-pose (Y := existT _ N (Hn,A)  :   {Nt: nat &  ((Z.of_nat (S Nt) <= Int.max_signed) * 'rV[ftype Tdouble]_(S Nt))}).
+pose (Y := existT _ N (Hn,A)  :   {Nt: nat &  ((Z.of_nat (S Nt) < Int.max_signed) * 'rV[ftype Tdouble]_(S Nt))}).
 pose (K := existT _ Nfr (N_range Hfr,(Ordinal Hk)) :  {Nfr & ((1 < Z.of_nat (S Nfr) <= Int.max_signed) * 'I_(S Nfr))}).
 forward_call (sh,Y, Ap, K).
 progress simpl firstn.
@@ -664,7 +664,7 @@ forward; rewrite <- ?MAXW_eq;
 entailer!!. 
 entailer!. clear - H21; destruct H21; auto.
 cbv match.
-pose (Y := existT _ N (Hn,σ) :  {N:nat & ((Z.of_nat (S N) <= Int.max_signed) * 'rV[ftype Tdouble]_(S N))}).
+pose (Y := existT _ N (Hn,σ) :  {N:nat & ((Z.of_nat (S N) < Int.max_signed) * 'rV[ftype Tdouble]_(S N))}).
 forward_call (sh,Y, σp, K).
 progress simpl firstn.
 rewrite Float_of_int_e.  replace (Z.of_nat (Ordinal Hk)) with k by (simpl; lia).
@@ -773,7 +773,7 @@ auto.
 forward; try (rewrite Znth_map by list_solve; rewrite H3). 
   entailer!!. simpl local. entailer!. destruct H25; auto.
 simpl.
-pose (Y := existT _ N (Hn,v)  :   {Nt: nat &  ((Z.of_nat (S Nt) <= Int.max_signed) * 'rV[ftype Tdouble]_(S Nt))}).
+pose (Y := existT _ N (Hn,v)  :   {Nt: nat &  ((Z.of_nat (S Nt) < Int.max_signed) * 'rV[ftype Tdouble]_(S Nt))}).
 pose (K := existT _ Nfr (N_range Hfr, (inord (Z.to_nat (k-1)))) :  {Nfr & ((1 < Z.of_nat (S Nfr) <= Int.max_signed) * 'I_(S Nfr))}).
 forward_call (sh,Y, vp, K); clear Y K.
 entailer!!. simpl. rewrite Float_of_int_e by rep_lia. rewrite inordK by lia. rewrite Z2Nat.id by lia. auto.

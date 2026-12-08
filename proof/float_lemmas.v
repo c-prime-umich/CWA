@@ -111,6 +111,48 @@ apply RIneq.IZR_le in H7.
 auto.
 Qed.
 
+Lemma Btrunc_range_pos': forall (hi: Z) (x: ftype Tdouble),
+  (0 <= hi < Int.max_signed)%Z ->
+  (Zconst Tdouble 0 <= x < Zconst Tdouble hi)%F64 ->
+  Binary.is_finite x = true ->
+  (0 <= Binary.Btrunc _ _ x < hi)%Z.
+Proof.
+intros.
+assert (Rdefinitions.Rle (Rdefinitions.IZR 0) (Rdefinitions.IZR (Binary.Btrunc (fprec Tdouble) (femax Tdouble) x))
+            /\  Rdefinitions.Rlt (Rdefinitions.IZR (Binary.Btrunc (fprec Tdouble) (femax Tdouble) x)) (Rdefinitions.IZR hi)).
+2: { destruct H2; split. apply RIneq.le_IZR; auto. apply RIneq.lt_IZR; auto. }
+destruct H0.
+erewrite Binary.Btrunc_correct by reflexivity.
+rewrite FIX.round_FIX_IZR.
+unfold Zconst in *.
+rewrite (proof_irr (Pos2Z.is_pos (fprecp Tdouble)) (fprec_lt_femax Tdouble)) in H0,H2.
+decompose [and] (BofZ_exact _ _ (fprec_gt_0 Tdouble) (fprec_lt_femax Tdouble) 0 ltac:(simpl; unfold Z.pow_pos; simpl; clear - H H0; rep_lia)) .
+decompose [and] (BofZ_exact _ _ (fprec_gt_0 Tdouble) (fprec_lt_femax Tdouble) hi ltac:(simpl; unfold Z.pow_pos; simpl; clear - H H0; rep_lia)).
+rewrite BCMP_Rle_bool in H0; auto.
+rewrite BCMP_Rlt_bool in H2; auto.
+rewrite H4 in H2.
+rewrite H3 in H0.
+destruct (Rlt_bool_spec (Binary.B2R (fprec Tdouble) (femax Tdouble) x) (Rdefinitions.IZR hi)); try discriminate.
+destruct (Rle_bool_spec (Rdefinitions.IZR 0) (Binary.B2R (fprec Tdouble) (femax Tdouble) x)); try discriminate.
+split.
+(*forget (Binary.B2R _ _ x) as y.*)
+apply Ztrunc_le in H10.
+rewrite Ztrunc_IZR in H10.
+apply RIneq.IZR_le in H10; auto.
+Import Reals.
+eapply Rle_lt_trans; [ | apply H7].
+destruct x; try discriminate.
+-
+clear.
+unfold Ztrunc.
+rewrite Rlt_bool_false.
+reflexivity.
+apply Zfloor_lb.
+-
+rewrite Ztrunc_floor; auto.
+apply Zfloor_lb.
+Qed.
+
 Section RDEF.
 Import Rdefinitions.
 
@@ -368,6 +410,97 @@ apply Z.compare_eq in H3; subst.
 congruence.
 pose proof Zcompare_Lt_trans _ _ _ H3 H2.
 congruence.
+Qed.
+
+
+Lemma Fle_lt_trans: forall [t] (x y z: ftype t),
+     is_true (BCMP Gt false x y) -> 
+     is_true (BCMP Lt true y z) -> 
+     is_true (BCMP Lt true x z).
+Proof.
+intros.
+unfold BCMP in *.
+destruct x; try destruct s; try discriminate;
+destruct y; try destruct s; try discriminate;
+destruct z; try destruct s; try discriminate; auto;
+unfold extend_comp in *;
+unfold Binary.Bcompare,BinarySingleNaN.Bcompare, BinarySingleNaN.B2SF, Binary.B2BSN, SpecFloat.SFcompare in *;
+unfold CompOpp in *;
+destruct (e ?= e3) eqn:?H; auto;
+try apply Z.compare_eq in H1; subst.
+-
+destruct (e3?= e1) eqn:H2; auto;
+try apply Z.compare_eq in H2; subst.
++
+rewrite Z.compare_refl in H0.
+destruct (PosDef.Pos.compare_cont Eq m m1) eqn:H1; auto.
+*
+apply Pcompare_Eq_eq in H1; subst.
+destruct (PosDef.Pos.compare_cont Eq m0 m1) eqn:H3; auto.
+--
+destruct (PosDef.Pos.compare_cont Eq m1 m0) eqn:H4; auto.
+apply Pcompare_Eq_eq in H4; subst.
+rewrite Pos.compare_cont_refl in H3. discriminate.
+apply nat_of_P_gt_Gt_compare_morphism in H4, H3.
+lia.
+*
+destruct (PosDef.Pos.compare_cont Eq m m0) eqn:H4; auto.
+apply Pcompare_Eq_eq in H4; subst.
+destruct (PosDef.Pos.compare_cont Eq m0 m1) eqn:H3; auto; try discriminate.
+destruct (PosDef.Pos.compare_cont Eq m0 m1) eqn:H3; auto; try discriminate.
+apply nat_of_P_gt_Gt_compare_morphism in H4, H3.
+apply nat_of_P_lt_Lt_compare_morphism in H1.
+lia.
++
+destruct (PosDef.Pos.compare_cont Eq m m1) eqn:H3; try discriminate; auto.
+apply Pcompare_Eq_eq in H3; subst.
+apply Zcompare_Gt_Lt_antisym in H2. rewrite H2 in H0; auto.
+apply Zcompare_Gt_Lt_antisym in H2. rewrite H2 in H0; auto.
+-
+destruct (IntDef.Z.compare e1 e3) eqn:?H; try discriminate.
+apply Z.compare_eq in H2; subst.
+rewrite H1 in H; auto.
+apply Zcompare_Gt_Lt_antisym in H2.
+rewrite (Zcompare_Lt_trans _ _ _ H1 H2) in H; auto.
+-
+destruct (IntDef.Z.compare e1 e3) eqn:?H; try discriminate.
++
+apply Z.compare_eq in H1; subst.
+rewrite Z.compare_refl in H.
+destruct (PosDef.Pos.compare_cont Eq m0 m1) eqn:H5; try discriminate; auto.
+destruct (PosDef.Pos.compare_cont Eq m m0) eqn:H4; try discriminate; auto.
+apply Pcompare_Eq_eq in H4; subst.
+rewrite H5; auto.
+apply nat_of_P_lt_Lt_compare_morphism in H5,H4.
+destruct (PosDef.Pos.compare_cont Eq m m1) eqn:H2; auto.
+apply Pcompare_Eq_eq in H2; subst.
+lia.
+apply nat_of_P_gt_Gt_compare_morphism in H2.
+lia.
++
+apply Zcompare_Gt_Lt_antisym in H1.
+rewrite H1 in H.
+auto.
+-
+destruct (e ?= e1) eqn:H2; auto.
+apply Z.compare_eq in H2. subst e1.
+rewrite H1 in H0; auto.
+destruct (e1 ?= e3) eqn:H3; auto.
+apply Z.compare_eq in H3. subst e1.
+congruence.
+rewrite Z.compare_lt_iff in H2.
+rewrite Z.compare_lt_iff in H3.
+rewrite Z.compare_gt_iff in H1.
+lia.
+Qed.
+
+Lemma BCMP_swap_Gt_Lt: forall {t} (x y: ftype t), BCMP Gt true x y = BCMP Lt true y x.
+Proof.
+intros.
+unfold BCMP, extend_comp.
+rewrite Binary.Bcompare_swap.
+destruct (Binary.Bcompare _ _ y x); auto.
+destruct c; auto.
 Qed.
 
 Section RDEF.

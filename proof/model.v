@@ -25,7 +25,7 @@ Record t := {
    σ: 'rV[ftype Tdouble]_N.+1;
    v: 'rV[ftype Tdouble]_N.+1;
    θ0: ftype Tdouble;
-   Hn: Z.of_nat (N.+1) <= Int.max_signed
+   Hn: Z.of_nat (N.+1) < Int.max_signed
 }.
 End Wave. 
 
@@ -80,10 +80,6 @@ Qed.
 
 Lemma N_range: forall [Nb N] (H: 1 < Z.of_nat N.+1 /\  Z.of_nat (S Nb * S N) <= Int.max_signed),
         1 < Z.of_nat N.+1 /\  Z.of_nat (S N) <= Int.max_signed.
-Proof. rep_lia. Qed.
-
-Lemma N_range1: forall [Nb N] (H: 1 < Z.of_nat N.+1 /\  Z.of_nat (S Nb * S N) <= Int.max_signed),
-        Z.of_nat (S Nb) <= Int.max_signed.
 Proof. rep_lia. Qed.
 
 Lemma N_range2: forall [Nb N] (H: Z.of_nat (S Nb * S N) <= Int.max_signed),
@@ -176,14 +172,103 @@ spec H2. apply BFLOOR_finite; auto.
 lia.
 Qed.
 
+Section INTERPOLATE.
+Import Reals.
 
-Definition interpolate [n Nfr: nat] (Hfr: 1 < Z.of_nat (Nfr.+1)<=Int.max_signed) (Hn: Z.of_nat (n.+1) <= Int.max_signed)  (y: 'rV[ftype Tdouble]_n.+1) (k: 'I_Nfr.+1) : ftype Tdouble :=
-  let a := BMULT (BDIV (Zconst _ (Z.of_nat k)) (Zconst _ (Z.of_nat Nfr))) (Zconst Tdouble (Z.of_nat n)) in
+Lemma interpolate_array_aux [n: nat] [a: ftype Tdouble]  (Hn: Z.of_nat (n.+1) < Int.max_signed)
+      (FINa: Binary.is_finite a)
+      (Ha: (0 <= FT2R a <= INR n)%R) : 
+     is_true (leq (S (Z.to_nat (Binary.Btrunc _ _ (BFLOOR a)))) (S n)).
+Proof. 
+pose proof Btrunc_range_pos (Z.of_nat n) (BFLOOR a) ltac:(rep_lia).
+spec H. {
+  split.
+ - apply BFLOOR_le'; auto.
+  compute; split; congruence.
+  destruct Ha as [? _].
+  clear - FINa H0.
+  pose proof Bsign_pos0 _ _ a.
+  destruct a; try destruct s; try discriminate; try reflexivity.
+ simpl in H. specialize (H ltac:(reflexivity)).
+ apply Rlt_bool_false in H0. simpl in H0. congruence.
+-
+ apply Fle_trans with a; auto.
+ apply BFLOOR_le; auto.
+ destruct Ha as [_ ?].
+ clear - FINa H0 Hn.
+ rewrite BCMP_Rle_bool; auto.
+ clear - Hn.
+ apply BofZ_finite. rewrite inj_S in Hn.
+ rewrite Z.abs_eq. lia.
+ simpl. rep_lia.
+ destruct (BofZ_exact (fprec Tdouble) (femax Tdouble) (fprec_gt_0 Tdouble) (fprec_lt_femax Tdouble) (Z.of_nat n)).
+ simpl Z.pow.  rep_lia.
+replace (Zconst Tdouble (Z.of_nat n)) with 
+    (BofZ (fprec Tdouble) (femax Tdouble) (fprec_gt_0 Tdouble)
+       (fprec_lt_femax Tdouble) (Z.of_nat n)).
+2:{ unfold Zconst. f_equal. apply proof_irr. }
+rewrite H. rewrite INR_IZR_INZ in H0.
+apply Rle_bool_true.
+change (Binary.B2R _ _ _) with (FT2R a).
+auto.
+}
+spec H. apply BFLOOR_finite; auto.
+lia.
+Qed.
+
+Definition interpolate_array [n: nat] (Hn: Z.of_nat (n.+1) < Int.max_signed)  (y: 'rV[ftype Tdouble]_n.+1) 
+      (a: ftype Tdouble) (FINa: Binary.is_finite a) (Ha: (0 <= FT2R a <= INR n)%R)
+: ftype Tdouble :=
   let j := Binary.Btrunc _ _ (BFLOOR a) in
-  let j' := @Ordinal n.+1 (Z.to_nat j) (interp_aux1 Hfr Hn k) in
-  (if  (Z.to_nat (j + 1) < n.+1)%N as b return (leq (S (Z.to_nat (j + 1))) n.+1 = b -> ftype Tdouble)
-   then fun H0 :  (Z.to_nat (j + 1) < n.+1)%N = true => ((Zconst _ (j+1) - a) * y ord0 j' + (a-Zconst _ j) * y ord0 (Ordinal H0))%F64
+  let j' := @Ordinal n.+1 (Z.to_nat j) (interpolate_array_aux Hn FINa Ha) in
+  (if  (Z.to_nat (j + 1) < n.+1)%nat as b return (leq (S (Z.to_nat (j + 1))) n.+1 = b -> ftype Tdouble)
+   then fun H0 :  (Z.to_nat (j + 1) < n.+1)%nat = true => 
+     let j1' := @Ordinal n.+1 (Z.to_nat (j+1)) H0 in
+        ((Zconst _ (j+1) - a) * y ord0 j' + (a-Zconst _ j) * y ord0 j1')%F64
    else fun=> y ord0 j') erefl.
+
+Lemma interpolate_aux : forall [n Nfr : nat]
+  (Hfr : 1 < Z.of_nat Nfr.+1 <= Int.max_signed)
+  (Hn : Z.of_nat n.+1 < Int.max_signed)
+  (y : 'rV[ftype Tdouble]_n.+1)
+  (k : 'I_Nfr.+1),
+ let a :=  (Zconst Tdouble (Z.of_nat k) / Zconst Tdouble (Z.of_nat Nfr) *  Zconst Tdouble (Z.of_nat n))%F64 in
+  let j := Binary.Btrunc _ _ (BFLOOR a) in
+    Binary.is_finite a /\ (0 <= FT2R a <= INR n)%R.
+Proof.
+intros.
+destruct (interpolate_range Hfr (Z.lt_le_incl _ _ Hn) k) as [? [? ?]].
+split; auto.
+fold a in H, H0, H1.
+rewrite BCMP_Rle_bool in H0, H1; auto.
+fold (FT2R a) in H0.
+simpl in H0.
+destruct (Rle_bool_spec 0 (FT2R a)); try discriminate.
+split; auto.
+destruct (BofZ_representable _ _ (fprec_gt_0 Tdouble) (fprec_lt_femax Tdouble) (Z.of_nat n))
+  as [? [? _]].
+apply integer_representable_n; try reflexivity.
+simpl Z.pow. rep_lia.
+set u := BofZ _ _ _ _ _ in H3, H4.
+replace u with (Zconst Tdouble (Z.of_nat n)) in H3, H4.
+2: subst u; unfold Zconst; f_equal; apply proof_irr.
+clear u.
+fold (FT2R (Zconst Tdouble (Z.of_nat n))) in H3, H4.
+rewrite <- INR_IZR_INZ in H3.
+rewrite -H3.
+rewrite BCMP_Rle_bool in H1; auto.
+fold (FT2R (Zconst Tdouble (Z.of_nat n))) in H1.
+fold (FT2R a) in H1.
+destruct (Rle_bool_spec (FT2R a) (FT2R (Zconst Tdouble (Z.of_nat n)))); try discriminate; auto.
+Qed.
+
+Definition interpolate [n Nfr: nat] (Hfr: 1 < Z.of_nat (Nfr.+1)<=Int.max_signed) (Hn: Z.of_nat (n.+1) < Int.max_signed)  (y: 'rV[ftype Tdouble]_n.+1) (k: 'I_Nfr.+1) : ftype Tdouble :=
+  (let a := BMULT (BDIV (Zconst _ (Z.of_nat k)) (Zconst _ (Z.of_nat Nfr))) (Zconst Tdouble (Z.of_nat n)) in
+  let H := interpolate_aux Hfr Hn y k in
+   interpolate_array Hn y a  (proj1 H) (proj2 H)).
+
+End INTERPOLATE.
+
 Section DATA.
 Variable D: Data.t.
 Let Nb := Data.Nb D.
@@ -243,13 +328,52 @@ Import Rdefinitions Rcomplements.
 Coercion IZR: Z >-> R.
 Coercion FT2R: ftype >-> R.
 
+Lemma interpolate_array_aux  [n: nat]
+     (a: R) (Ha: (0 <= a <= IZR n)%R): 
+  is_true (leq (S(Z.to_nat (Zfloor a)))  n.+1).
+Proof.
+destruct Ha as [_ H].
+pose proof (Zfloor_lb a).
+assert (IZR (Zfloor a) <= IZR (Z.of_nat n)) by Lra.lra.
+apply RIneq.le_IZR in H1.
+lia.
+Qed.
 
-Definition interpolate [n Nfr: nat]
-         (y: 'rV[ftype Tdouble]_n.+1) (k: 'I_Nfr.+1) : R :=
-  let a := (k / IZR Nfr)*n in let j := floor a
-    in  if (j <? n)%Z 
-         then ((j+1)-a) * y ord0 (inord (Z.to_nat j)) + (a-j)*(y ord0 (inord (Z.to_nat j+1)))
-         else  y ord0 (inord (Z.to_nat j)).
+Definition interpolate_array [n: nat]  (y: 'rV[R]_n.+1) 
+      (a: R) (Ha: (0 <= a <= IZR n)%R)  : R :=
+  let j := Zfloor a in
+  let j' := @Ordinal n.+1 (Z.to_nat j)  (interpolate_array_aux a Ha) in
+  (if  (Z.to_nat (j + 1) < n.+1)%nat as b return (leq (S (Z.to_nat (j + 1))) n.+1 = b -> R)
+   then fun H0 :  (Z.to_nat (j + 1) < n.+1)%nat = true => 
+     let j1' := @Ordinal n.+1 (Z.to_nat (j+1)) H0 in
+        (IZR(j+1) - a) * y ord0 j' + (a-IZR j) * y ord0 j1'
+   else fun=> y ord0 j') erefl.
+
+Lemma interpolate_aux (n Nfr:  nat)  (Hfr: (0 < Nfr)%nat)  (k: 'I_Nfr.+1):
+  0 <= (k/IZR Nfr)*n <= IZR n.
+Proof.
+split.
+apply Stdlib.Rmult_le_pos_pos.
+apply Stdlib.Rdiv_pos_compat.
+apply RIneq.IZR_le. lia.
+apply RIneq.IZR_lt. lia.
+apply RIneq.IZR_le. lia.
+rewrite -{2}(Raxioms.Rmult_1_l (IZR n)).
+apply RIneq.Rmult_le_compat_r.
+apply RIneq.IZR_le. lia.
+apply RAux.Rdiv_le_left.
+apply RIneq.IZR_lt. lia.
+rewrite Raxioms.Rmult_1_l.
+apply RIneq.IZR_le.
+apply inj_le.
+destruct k.
+simpl.
+lia.
+Qed.
+
+Definition interpolate [n Nfr: nat] (Hfr: (0 < Nfr)%nat)
+         (y: 'rV[R]_n.+1) (k: 'I_Nfr.+1) : R :=
+    interpolate_array y ((k / IZR Nfr)*n) (interpolate_aux n Nfr Hfr k).
 
 Section DATA.
 Variable D: Data.t.
@@ -265,14 +389,17 @@ Let Nw : nat := seq.size waves.
 Let dt := Data.dt D.
 Let W := Fmodel.W D.
 
+Lemma Hfr'': (0 < Nfr)%nat.
+Proof. lia. Qed.
+
 Definition v (w: 'I_Nw) (k: 'I_Nfr.+1) : R :=
-   interpolate (Wave.v (Fmodel.W D w ord0)) k.
+   interpolate Hfr'' (map_mx FT2R (Wave.v (Fmodel.W D w ord0))) k.
 
 Definition A (w: 'I_Nw) (k: 'I_Nfr.+1) : R :=
-   @interpolate _ Nfr (Wave.A (W w ord0)) (inord k).
+   @interpolate _ Nfr Hfr'' (map_mx FT2R (Wave.A (W w ord0))) (inord k).
 
 Definition σ (w: 'I_Nw) (k: 'I_Nfr.+1) : R :=
-   @interpolate _ Nfr (Wave.σ (W w ord0)) (inord k).
+   @interpolate _ Nfr Hfr'' (map_mx FT2R (Wave.σ (W w ord0))) (inord k).
 
 Definition range2pi (x: R) : R :=
             x-L*floor(x/L).
