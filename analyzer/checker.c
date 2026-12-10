@@ -212,7 +212,7 @@ double wrap(double x) {
  */
 
 double interpolate_ref(double f, double *y, double k) {
-    int j = floor(k/f);
+    int j = floor (k/f);
     double frac = ((k - j*f) / f);
     // avoid accessing y[j+1] if we're at the very end where y[j+1] does not exist
     return frac>0.0 ? y[j] + frac * (y[j+1] - y[j]) : y[j];
@@ -256,7 +256,7 @@ void synthesize_ref(Data *data, double *S) {
 
 double interpolate(int Nfr, int Nt, double *y, double k) {
   double a = (k/(double)(Nfr-1))*(Nt-1);
-    int j = floor(a);
+  int j = floor(a);
     // avoid accessing y[j+1] if we're at the very end where y[j+1] does not exist
     double yj = densematn_get(y, 1, 0, j);
     if (j+1<Nt) {

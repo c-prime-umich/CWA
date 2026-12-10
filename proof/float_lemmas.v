@@ -67,6 +67,20 @@ intros.
 rewrite BCMP_eq; auto.
 Qed.
 
+Lemma BCMP_Rle: 
+ forall [t: type] (x y: ftype t),
+    Binary.is_finite x = true ->
+    Binary.is_finite y = true ->
+    is_true (BCMP Gt false x y) <-> Rdefinitions.Rle (Binary.B2R (fprec t) (femax t) x) (Binary.B2R (fprec t) (femax t) y).
+Proof.
+intros.
+rewrite BCMP_eq; auto.
+match goal with |- is_true (Rle_bool ?A ?B) <-> _ => destruct (Rle_bool_spec A B) end.
+split; auto.
+split; intro. discriminate.
+apply RIneq.Rlt_not_le in H1. contradiction.
+Qed.
+
 
 Lemma BCMP_Rlt_bool:
  forall [t: type] (x y: ftype t),
@@ -76,6 +90,20 @@ Lemma BCMP_Rlt_bool:
 Proof.
 intros.
 rewrite BCMP_eq; auto.
+Qed.
+
+Lemma BCMP_Rlt: 
+ forall [t: type] (x y: ftype t),
+    Binary.is_finite x = true ->
+    Binary.is_finite y = true ->
+    is_true (BCMP Gt true x y) <-> Rdefinitions.Rlt (Binary.B2R (fprec t) (femax t) y) (Binary.B2R (fprec t) (femax t) x).
+Proof.
+intros.
+rewrite BCMP_eq; auto.
+match goal with |- is_true (Rlt_bool ?A ?B) <-> _ => destruct (Rlt_bool_spec A B) end.
+split; auto.
+split; intro. discriminate.
+apply RIneq.Rlt_not_le in H2. contradiction.
 Qed.
 
 Lemma Btrunc_range_pos: forall (hi: Z) (x: ftype Tdouble),
