@@ -181,6 +181,28 @@ rewrite Ztrunc_floor; auto.
 apply Zfloor_lb.
 Qed.
 
+Lemma is_finite_Zconst: 
+   forall t n,
+  - 2 ^ (fprec t) <= n <= 2 ^ (fprec t) ->
+    Binary.is_finite (Zconst t n) = true.
+Proof.
+ intros.
+ apply BofZ_representable; auto.
+ apply integer_representable_n; auto. reflexivity.
+  apply fprec_lt_femax.
+Qed.
+
+Lemma FT2R_Zconst: 
+   forall t n,
+  - 2 ^ (fprec t) <= n <= 2 ^ (fprec t) ->
+   FT2R (Zconst t n) = Rdefinitions.IZR n.
+Proof.
+ intros.
+ apply BofZ_representable; auto.
+ apply integer_representable_n; auto. reflexivity.
+  apply fprec_lt_femax.
+Qed.
+
 Section RDEF.
 Import Rdefinitions.
 

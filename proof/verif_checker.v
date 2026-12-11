@@ -385,36 +385,60 @@ set (u := Z.to_nat _) in *.
 lia.
 Qed.
 
-(*Lemma Float_to_int_BFLOOR: 
-*)
+Section RDEFINITIONS.
 
-(*Float.to_int (BFLOOR a) = Some (Int.repr (Rcomplements.floor ((IZR k / IZR Nfr) * IZR nt)))
-*)
+Import Rdefinitions.
 
-(* TODO: Move these to float_lemmas *)
-Lemma is_finite_Zconst: 
-   forall t n,
-  - 2 ^ (fprec t) <= n <= 2 ^ (fprec t) ->
-    Binary.is_finite (Zconst t n) = true.
+Lemma Btrunc_BFLOOR_range:
+  forall a N,
+  Z.of_nat (S N) < Int.max_signed ->
+  Binary.is_finite a = true ->
+  Datatypes.is_true (0 <= a)%F64 /\ Datatypes.is_true (a <= Zconst Tdouble (Z.of_nat N))%F64 ->
+ 0 <= Binary.Btrunc (fprec Tdouble) (femax Tdouble) (BFLOOR a) < S N.
 Proof.
- intros.
- apply BofZ_representable; auto.
- apply integer_representable_n; auto. reflexivity.
-  apply fprec_lt_femax.
+intros.
+assert (H2 := BFLOOR_finite _ H0).
+assert (H3 := BFLOOR_le _ H0).
+assert (H4 :=  BFLOOR_le' 0 _ H0 ltac:(clear; simpl; lia) (proj1 H1)).
+apply Btrunc_range_pos'; auto; try lia.
+split; auto.
+destruct H1 as [_ H1].
+rewrite BCMP_Rle in H1,H3,H4 by (auto; apply is_finite_Zconst; clear - H; simpl; rep_lia).
+rewrite BCMP_Rlt by (auto; apply is_finite_Zconst; clear - H; simpl; rep_lia).
+ change (@Binary.B2R _ _) with (@FT2R Tdouble) in H1,H3,H4|-*.
+rewrite FT2R_Zconst; auto; [ | clear - H; simpl; rep_lia].
+apply RIneq.Rle_lt_trans with (FT2R a); try assumption.
+eapply RIneq.Rle_lt_trans ; try eassumption.
+rewrite FT2R_Zconst by (auto; clear - H; simpl; rep_lia).
+apply RIneq.IZR_lt. lia.
 Qed.
 
-Lemma FT2R_Zconst: 
-   forall t n,
-  - 2 ^ (fprec t) <= n <= 2 ^ (fprec t) ->
-   FT2R (Zconst t n) = Rdefinitions.IZR n.
+Lemma Float_to_int_BFLOOR: 
+ forall (N: nat) (a: ftype Tdouble)
+  (Ht : Z.of_nat (S N) < Int.max_signed)
+  (H : Binary.is_finite a = true)
+  (H0 : Datatypes.is_true (0 <= a)%F64)
+  (H1 : Datatypes.is_true (a <= Zconst Tdouble (Z.of_nat N))%F64),
+ Float.to_int (BFLOOR a) = Some (Int.repr (Binary.Btrunc _ _ (BFLOOR a))).
 Proof.
- intros.
- apply BofZ_representable; auto.
- apply integer_representable_n; auto. reflexivity.
-  apply fprec_lt_femax.
+intros.
+  assert (H2 := BFLOOR_finite _ H).
+  assert (H3 := BFLOOR_le _ H).
+  assert (H4 :=  BFLOOR_le' 0 _ H ltac:(clear; simpl; lia) H0).
+  rewrite BCMP_Rle in H0,H1,H3,H4 by (auto; apply is_finite_Zconst; clear - Ht; simpl; rep_lia).
+  change (@Binary.B2R _ _) with (@FT2R Tdouble) in *.  
+  apply Float_to_int_i; auto.
+  split.
+  - eapply RIneq.Rle_trans; try eassumption.
+    apply RIneq.IZR_le; clear; rep_lia.
+  - apply RIneq.Rle_trans with (FT2R a); try assumption.
+    apply RIneq.Rle_trans with (FT2R (Zconst Tdouble (Z.of_nat N))); try assumption.
+    rewrite FT2R_Zconst by (clear - Ht; simpl; rep_lia).
+    apply RIneq.IZR_le.
+    clear - Ht; rep_lia.
 Qed.
 
-
+End RDEFINITIONS.
 
 Lemma body_interpolate: semax_body Vprog Gprog f_interpolate interpolate_spec.
 Proof.
@@ -429,58 +453,26 @@ rewrite ?Float_of_int_e by rep_lia.
 rewrite ?inj_S.
 unfold Z.succ at 1 2.
 rewrite ?Z.add_simpl_r.
-set (a := BMULT  _ _).
-destruct (@interpolate_range Nfr Nt Hfr ltac:(lia) k) as [H [H0 H1]]; fold a in H,H0,H1.
-assert (H2 := BFLOOR_finite _ H).
-assert (H3 := BFLOOR_le _ H).
-assert (H4 :=  BFLOOR_le' 0 _ H ltac:(clear; simpl; lia) H0).
-rewrite BCMP_Rle in H0,H1,H3,H4; auto.
-2:  apply is_finite_Zconst; clear - Ht; simpl; rep_lia.
-change (@Binary.B2R _ _) with (@FT2R Tdouble) in *.  
-assert (Ha: Float.to_int (BFLOOR a) = Some (Int.repr (Binary.Btrunc _ _ (BFLOOR a)))). {
-  apply Float_to_int_i; auto.
-  split.
-  - eapply RIneq.Rle_trans; try eassumption.
-    apply RIneq.IZR_le; clear; rep_lia.
-  - apply RIneq.Rle_trans with (FT2R a); try assumption.
-    apply RIneq.Rle_trans with (FT2R (Zconst Tdouble (Z.of_nat Nt))); try assumption.
-    rewrite FT2R_Zconst by (clear - Ht; simpl; rep_lia).
-    apply RIneq.IZR_le.
-    clear - Ht. rep_lia.
-}
+destruct (@interpolate_range Nfr Nt Hfr ltac:(lia) k) as [H [H0 H1]].
+set (a := BMULT  _ _) in H,H0,H1|-*.
+assert (Hj0 := Btrunc_BFLOOR_range _ _ Ht H (conj H0 H1)).
 forward_call.
 forward. { entailer!!.
-      erewrite Float_to_int_e; try eassumption;  apply andp_right; apply prop_right;  clear;  rep_lia.
+      erewrite Float_to_int_e; [  | apply  (Float_to_int_BFLOOR Nt)];
+     try eassumption;  apply andp_right; apply prop_right;  clear;  rep_lia.
 }
-unfold sem_cast; simpl. rewrite Ha. simpl force_val. clear Ha.
-set (j := Binary.Btrunc _ _ _).
-assert (Hj0: 0 <= j < S Nt). {
-  apply Btrunc_range_pos'; [ | split | auto ].
-  - lia.
-  - rewrite BCMP_Rle; auto.
-  - rewrite BCMP_Rlt; auto.
-    change (@Binary.B2R _ _) with (@FT2R Tdouble).
-    apply RIneq.Rle_lt_trans with (FT2R a); try assumption.
-    apply RIneq.Rle_lt_trans with (FT2R (Zconst Tdouble (Z.of_nat Nt))); try assumption.
-    rewrite FT2R_Zconst; auto; [ | clear - Ht; simpl; rep_lia].
-    rewrite FT2R_Zconst; auto; [ | clear - Ht; simpl; rep_lia].
-    apply RIneq.IZR_lt. lia.
-    apply is_finite_Zconst; clear - Ht; simpl; rep_lia.
-}
+unfold sem_cast; simpl. rewrite (Float_to_int_BFLOOR Nt) by auto; simpl force_val.
+set (j := Binary.Btrunc _ _ _) in Hj0|-*.
 assert (Hj: Datatypes.is_true (ssrnat.leq (S (Z.to_nat j)) (S Nt))) by lia.
-pose (Y := existT _ (1%nat,S Nt) (map_mx Some y, (ord0, Ordinal Hj)) : 
-  {mn : nat*nat & 'M[option (ftype the_type)]_(fst mn, snd mn) * ('I_(fst mn) * 'I_(snd mn)) }%type).
-forward_call (Y,yp,sh, y ord0 (Ordinal Hj)); clear Y.
+forward_densematn_get (map_mx Some y) (@ord0 0) (Ordinal Hj) yp sh (y ord0 (Ordinal Hj)).
   entailer!!. simpl. rewrite Z2Nat.id; auto; lia. apply mxE.
 forward_if.
 -
 assert (Hj1: Datatypes.is_true (ssrnat.leq (S (Z.to_nat  (j+1))) (S Nt))) by lia.
-pose (Y := existT _ (1%nat,S Nt) (map_mx Some y, (ord0, Ordinal Hj1)) : 
-  {mn : nat*nat & 'M[option (ftype the_type)]_(fst mn, snd mn) * ('I_(fst mn) * 'I_(snd mn)) }%type).
-forward_call (Y,yp,sh, y ord0 (Ordinal Hj1)); clear Y.
+forward_densematn_get (map_mx Some y) (@ord0 0) (Ordinal Hj1)  yp sh (y ord0 (Ordinal Hj1)).
   entailer!!. simpl. rewrite Z2Nat.id; auto; lia. apply mxE.
 forward.
-clear H9 H8 H7 H6 PNyp.
+clear H6 H5 H4 H3 PNyp.
 apply prop_right.
 simpl. f_equal.
 unfold Fmodel.interpolate.
@@ -495,7 +487,7 @@ change Float.add with (@BPLUS _ Tdouble).
 replace (Ordinal (interpolate_array_aux Nt j)) with (Ordinal Hj) by (apply ord_inj; simpl; lia).
 set (u := (_ * _)%F64). clearbody u.
 set (v := (a - _ )%F64). clearbody v.
-clear - H5.
+clear - H2.
 set (b := ssrnat.leq _ _).
 assert (b = true) by lia.
 clearbody a.
@@ -515,8 +507,7 @@ apply proof_irr.
 discriminate.
 -
 assert (j= Z.of_nat Nt) by lia.
-clear H5 Hj0.
-subst j.
+clear H2 Hj0.
 forward.
 apply prop_right.
 simpl. f_equal.
@@ -524,21 +515,21 @@ unfold Fmodel.interpolate.
 fold a.
 set (Haux := Fmodel.interpolate_aux _ _ _ _). 
 replace Haux with H by apply proof_irr.
-clear Haux. clear H9 H8 H7 H5 PNyp.
+clear Haux. clear H6 H5 H4 H2 PNyp.
 unfold Fmodel.interpolate_array.
-set (Haux := interpolate_array_aux _ _). clearbody Haux. simpl in Haux.
-assert (Ordinal Haux = Ordinal Hj) by (apply ord_inj; simpl; lia).
-set (u := Ordinal Haux) in H5|-*.
-change (Ordinal Haux) with u.
+set (j := Binary.Btrunc _ _ _) in *.
+set (Haux := interpolate_array_aux _ _).  clearbody Haux. simpl in Haux. 
+assert (Ordinal Haux = Ordinal Hj)
+  by (apply ord_inj; simpl;  lia).
+set (u := Ordinal Haux) in H2|-*.
 clearbody u. subst u.
-simpl.
 set (u := fun_of_matrix y ord0 _).  clearbody u. simpl in u.
 set (b := ssrnat.leq _ _).
 assert (b = false) by lia.
 set (F := fun _ => _). clearbody F.
 clearbody a.
-clear - H5.
-destruct b; auto. discriminate.
+clear - H2.
+destruct b; auto; discriminate.
 Qed.
 
 Instance InhW : Inhabitant Wave.t := 
