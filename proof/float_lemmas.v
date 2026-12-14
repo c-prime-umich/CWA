@@ -640,4 +640,243 @@ Qed.
 
 End RDEF.
 
+Ltac is_float_const A := 
+   lazymatch A with
+   | Zconst _ _ => idtac 
+   | Float.of_bits _  => idtac
+   | b64_B754_finite _ _ _ _ => idtac 
+   end.
+
+Ltac equal_float_constants :=
+lazymatch goal with |- @eq ?t ?A ?B =>
+  let t' := eval hnf in t in 
+  lazymatch t' with Binary.binary_float _ _ => idtac 
+  | _ => fail "Ltac equal_float_constants works only on equalities of type binary_float, instead got" t
+  end;
+  is_float_const A;
+  is_float_const B;
+  with_strategy transparent [Float.of_bits]
+      (let a := eval hnf in A in let b := eval hnf in B in change (a=b));
+   try solve [f_equal; apply proof_irr];
+   fail "Ltac equal_float_constants found seemingly unequal values" A "and" B
+ | |- _ => fail "Ltac equal_float_constants works only on equalities of type binary_float"
+end.
+
+Lemma Float_to_int_e: forall x i, Float.to_int x = Some i -> SeparationLogic.Zoffloat x = Some (Int.signed i).
+Proof.
+intros.
+with_strategy transparent [Float.to_int] unfold Float.to_int in H.
+unfold SeparationLogic.Zoffloat.
+destruct x; try discriminate.
+inv H. reflexivity.
+unfold lib.IEEE754_extra.ZofB_range, lib.IEEE754_extra.ZofB in H.
+destruct e;  destruct (_ && _)%bool  eqn:H0; try destruct s; inv H;
+ try (rewrite andb_true_iff in H0; destruct H0); simpl in *;
+rewrite Int.signed_repr; auto; try rep_lia.
+Qed.
+
+Lemma Float_of_int_e: forall k,
+  Int.min_signed <= k <= Int.max_signed ->
+  Float.of_int (Int.repr k) = Zconst Tdouble k.
+Proof. 
+ intros.
+  with_strategy transparent [Float.of_int] unfold Float.of_int;
+ rewrite Int.signed_repr; try rep_lia;
+  unfold Zconst;  unfold lib.IEEE754_extra.BofZ, BofZ; f_equal; auto.
+Qed.
+
+Ltac prove_float_exprs_equal :=   
+repeat first [ simple apply eq_refl
+                   | simple apply f_equal2
+                   | simple apply f_equal
+                   | apply (f_equal2 (@BPLUS nans Tdouble))
+                   | apply (f_equal2 (@BMINUS nans Tdouble))
+                   | apply (f_equal2 (@BMULT nans Tdouble))
+                   | apply (f_equal2 (@BDIV nans Tdouble))
+                   | apply (f_equal (@BOPP nans Tdouble))
+                   | simple apply Float_of_int_e; rep_lia
+                   | equal_float_constants
+                   | reflexivity
+                   ].
+
+
+Lemma Float_to_int_i_aux: 
+ forall (x : ftype Tdouble),
+  Binary.is_finite x = true ->
+  Rle (IZR (- (2147483648))) (FT2R x) /\
+  Rle (FT2R x) (IZR (2147483648 - 1)) ->
+  lib.IEEE754_extra.ZofB_range 53 1024 x (- (2147483648)) (2147483648 - 1) =
+  Some (Binary.Btrunc (fprec Tdouble) (femax Tdouble) x).
+Proof.
+intros.
+unfold lib.IEEE754_extra.ZofB_range.
+change lib.IEEE754_extra.ZofB with ZofB.
+destruct x; try discriminate H; try reflexivity.
+clear H.
+rewrite ZofB_correct.
+simpl Binary.is_finite. cbv match.
+unfold FT2R in H0.
+set (x := Binary.B2R _ _ _) in *.
+match goal with |- context [andb ?A ?B] => assert (andb A B = true) end.
+-
+destruct H0.
+rewrite andb_true_iff; split.
++ clear H0. apply Zaux.Zle_bool_true.
+apply Zfloor_lub in H.
+unfold Ztrunc.
+destruct (Rlt_bool x 0) eqn:?H; auto.
+transitivity (Zfloor x); auto.
+destruct (RIneq.Req_dec_T  (IZR (Zfloor x)) x ).
+*
+apply RIneq.le_IZR.
+rewrite e1.
+apply Zceil_ub.
+*
+change Zfloor with Raux.Zfloor in n|-*.
+rewrite Zceil_floor_neq. assumption. lia.
++
+clear H.  apply Zaux.Zle_bool_true.
+unfold  Ztrunc.
+destruct (Rlt_bool x 0) eqn:?H; auto.
+apply Zceil_glb. auto.
+apply RIneq.le_IZR.
+eapply RIneq.Rle_trans.
+apply Zfloor_lb.
+auto.
+-
+rewrite H.
+f_equal.
+apply RIneq.eq_IZR.
+etransitivity.
+2: symmetry; apply Binary.Btrunc_correct.
+2: apply fprec_lt_femax.
+symmetry; apply FIX.round_FIX_IZR.
+Qed.
+
+Lemma Float_to_int_i: forall x: ftype Tdouble,
+  Binary.is_finite x = true ->
+  Rle (IZR Int.min_signed) (FT2R x) /\
+              Rle (FT2R x) (IZR Int.max_signed) ->
+ Float.to_int x = Some (Int.repr (Binary.Btrunc (fprec Tdouble) (femax Tdouble) x)).
+Proof.
+intros.
+with_strategy transparent [Float.to_int] unfold Float.to_int.
+unfold Int.min_signed , Int.max_signed in *.
+let z := constr:(Int.half_modulus) in let z' := eval compute in z in change z with z' in *.
+rewrite (Float_to_int_i_aux x H H0).
+auto.
+Qed.
+
+Lemma Binary_Btrunc_Zoffloat: forall x i, SeparationLogic.Zoffloat x = Some i -> Binary.Btrunc _ _ x = i.
+Proof.
+intros.
+unfold SeparationLogic.Zoffloat in H.
+destruct x; try discriminate.
+inv H; reflexivity.
+apply RIneq.eq_IZR.
+etransitivity.
+apply Binary.Btrunc_correct. apply (fprec_lt_femax Tdouble).
+rewrite FIX.round_FIX_IZR.
+f_equal.
+simpl.
+unfold Defs.F2R; simpl.
+destruct e; inv H; simpl.
+-
+simpl.
+rewrite RIneq.Rmult_1_r.
+unfold SpecFloat.cond_Zopp.
+unfold Ztrunc.
+destruct s; simpl.
+rewrite Rlt_bool_true.
+2: apply Zceil_IZR.
+unfold IZR.
+pose proof (RIneq.IPR_gt_0 m); Lra.lra.
+rewrite Rlt_bool_false.
+2: apply Zfloor_IZR.
+unfold IZR.
+pose proof (RIneq.IPR_gt_0 m); Lra.lra.
+-
+rewrite <- RIneq.mult_IZR.
+rewrite Ztrunc_IZR.
+reflexivity.
+-
+pose proof Zpow_facts.Zpower_pos_pos 2 p ltac:(lia).
+destruct (Z.pow_pos 2 p); try lia. clear H.
+pose proof BinInt.Z.pos_div_eucl_bound m (Z.pos p0) ltac:(lia).
+pose proof Z.pos_div_eucl_eq m (Z.pos p0) ltac:(lia).
+destruct (Z.pos_div_eucl m (Z.pos p0)).
+simpl in H.
+assert (0 <= z) by nia.
+rewrite H0; clear H0 m e0.
+simpl in H.
+destruct s; simpl.
++ rewrite RIneq.opp_IZR. rewrite <- RIneq.Ropp_mult_distr_l. 
+rewrite Ztrunc_opp.
+f_equal.
+etransitivity.
+apply Ztrunc_div.
+lia.
+rewrite Z.quot_add_l; try lia.
+rewrite Z.quot_small; try lia.
++
+etransitivity.
+apply Ztrunc_div.
+lia.
+rewrite Z.quot_add_l; try lia.
+rewrite Z.quot_small; try lia.
+Qed.
+
+Lemma Btrunc_BFLOOR_range:
+  forall a N,
+  Z.of_nat (S N) < Int.max_signed ->
+  Binary.is_finite a = true ->
+  Datatypes.is_true (0 <= a)%F64 /\ Datatypes.is_true (a <= Zconst Tdouble (Z.of_nat N))%F64 ->
+ (0 <= Binary.Btrunc (fprec Tdouble) (femax Tdouble) (BFLOOR a) < Z.of_nat (S N)).
+Proof.
+intros.
+assert (H2 := BFLOOR_finite _ H0).
+assert (H3 := BFLOOR_le _ H0).
+assert (H4 :=  BFLOOR_le' 0 _ H0 ltac:(clear; simpl; lia) (proj1 H1)).
+apply Btrunc_range_pos'; auto; try lia.
+split; auto.
+destruct H1 as [_ H1].
+rewrite BCMP_Rle in H1,H3,H4; try (auto; apply is_finite_Zconst; clear - H; simpl; rep_lia).
+rewrite BCMP_Rlt; try (auto; apply is_finite_Zconst; clear - H; simpl; rep_lia).
+ change (@Binary.B2R _ _) with (@FT2R Tdouble) in H1,H3,H4|-*.
+rewrite FT2R_Zconst in H1|-*; auto; [ clear - H; simpl; rep_lia | ] .
+apply RIneq.Rle_lt_trans with (FT2R a); try assumption.
+2: eapply RIneq.Rle_lt_trans ; try eassumption.
+2: rewrite FT2R_Zconst; try (auto; clear - H; simpl; rep_lia).
+2: apply RIneq.IZR_lt; lia.
+apply BCMP_Rle; auto.
+Qed.
+
+Lemma Float_to_int_BFLOOR: 
+ forall (N: nat) (a: ftype Tdouble)
+  (Ht : Z.of_nat (S N) < Int.max_signed)
+  (H : Binary.is_finite a = true)
+  (H0 : Datatypes.is_true (0 <= a)%F64)
+  (H1 : Datatypes.is_true (a <= Zconst Tdouble (Z.of_nat N))%F64),
+ Float.to_int (BFLOOR a) = Some (Int.repr (Binary.Btrunc _ _ (BFLOOR a))).
+Proof.
+intros.
+  assert (H2 := BFLOOR_finite _ H).
+  assert (H3 := BFLOOR_le _ H).
+  assert (H4 :=  BFLOOR_le' 0 _ H ltac:(clear; simpl; lia) H0).
+  rewrite BCMP_Rle in H0,H1,H3,H4; try (auto; apply is_finite_Zconst; clear - Ht; simpl; rep_lia).
+  change (@Binary.B2R _ _) with (@FT2R Tdouble) in *.  
+  apply Float_to_int_i; auto.
+  split.
+  - apply RIneq.Rle_trans with (FT2R (Zconst Tdouble 0)).
+    apply RIneq.IZR_le; clear; rep_lia.
+    apply BCMP_Rle; auto.
+  - apply RIneq.Rle_trans with (FT2R a); try assumption.
+    apply BCMP_Rle; auto.
+    apply RIneq.Rle_trans with (FT2R (Zconst Tdouble (Z.of_nat N))).
+    apply BCMP_Rle; auto.
+    apply is_finite_Zconst. simpl; clear - Ht; rep_lia.
+    rewrite FT2R_Zconst; try (clear - Ht; simpl; rep_lia).
+    apply RIneq.IZR_le.
+    clear - Ht; rep_lia.    
+Qed.
 

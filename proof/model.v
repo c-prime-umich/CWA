@@ -154,73 +154,8 @@ Proof. lia. Qed.
 
 Module Fmodel.
 
-Lemma interp_aux1: forall [Nfr n]  (Hfr: 1 < Z.of_nat (Nfr.+1)<=Int.max_signed) (Hn: Z.of_nat (n.+1) <= Int.max_signed) (k: 'I_Nfr.+1) ,
-    is_true (leq (S (interp_aux n Nfr k)) (n.+1)).
-Proof.
-intros.
-unfold interp_aux.
-set (x := BMULT _ _).
-destruct (interpolate_range Hfr Hn k).
-fold x in H,H0. destruct H0. clearbody x.
-pose proof Btrunc_range_pos (Z.of_nat n) (BFLOOR x) ltac:(rep_lia).
-spec H2; [ clear H2; split | ].
--
-clear - H H0.
-apply BFLOOR_le'; auto.
-compute; split; congruence.
--
-apply Fle_trans with x; auto.
-apply BFLOOR_le; auto.
--
-spec H2. apply BFLOOR_finite; auto.
-lia.
-Qed.
-
 Section INTERPOLATE.
 Import Reals.
-
-(*
-Lemma interpolate_array_aux_old [n: nat] [a: ftype Tdouble]  (Hn: Z.of_nat (n.+1) < Int.max_signed)
-      (FINa: Binary.is_finite a)
-      (Ha: (0 <= FT2R a <= INR n)%R) : 
-     is_true (leq (S (Z.to_nat (Binary.Btrunc _ _ (BFLOOR a)))) (S n)).
-Proof. 
-pose proof Btrunc_range_pos (Z.of_nat n) (BFLOOR a) ltac:(rep_lia).
-spec H. {
-  split.
- - apply BFLOOR_le'; auto.
-  compute; split; congruence.
-  destruct Ha as [? _].
-  clear - FINa H0.
-  pose proof Bsign_pos0 _ _ a.
-  destruct a; try destruct s; try discriminate; try reflexivity.
- simpl in H. specialize (H ltac:(reflexivity)).
- apply Rlt_bool_false in H0. simpl in H0. congruence.
--
- apply Fle_trans with a; auto.
- apply BFLOOR_le; auto.
- destruct Ha as [_ ?].
- clear - FINa H0 Hn.
- rewrite BCMP_Rle_bool; auto.
- clear - Hn.
- apply BofZ_finite. rewrite inj_S in Hn.
- rewrite Z.abs_eq. lia.
- simpl. rep_lia.
- destruct (BofZ_exact (fprec Tdouble) (femax Tdouble) (fprec_gt_0 Tdouble) (fprec_lt_femax Tdouble) (Z.of_nat n)).
- simpl Z.pow.  rep_lia.
-replace (Zconst Tdouble (Z.of_nat n)) with 
-    (BofZ (fprec Tdouble) (femax Tdouble) (fprec_gt_0 Tdouble)
-       (fprec_lt_femax Tdouble) (Z.of_nat n)).
-2:{ unfold Zconst. f_equal. apply proof_irr. }
-rewrite H. rewrite INR_IZR_INZ in H0.
-apply Rle_bool_true.
-change (Binary.B2R _ _ _) with (FT2R a).
-auto.
-}
-spec H. apply BFLOOR_finite; auto.
-lia.
-Qed.
-*)
 
 Definition interpolate_array [n: nat] (Hn: Z.of_nat (n.+1) < Int.max_signed)  (y: 'rV[ftype Tdouble]_n.+1) 
       (a: ftype Tdouble) (FINa: Binary.is_finite a)

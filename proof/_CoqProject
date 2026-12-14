@@ -6,5 +6,7 @@ float_lemmas.v
 model.v
 spec_checker.v
 verif_checker.v
+verif_interpolate.v
+verif_synthesize.v
 accuracy.v
 

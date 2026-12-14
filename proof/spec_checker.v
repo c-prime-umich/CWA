@@ -162,5 +162,47 @@ Definition synthesize_spec :=
     SEP(data_rep sh d p).
 
 
+Definition Gprog := [ densematn_get_spec; floor_spec; exp_spec; fabs_spec;
+                               range2pi_spec; wrap_spec; interpolate_spec; synthesize_spec].
 
+Ltac new_fwd_call' ::=
+(* Delete this Ltac when using a version of VST *after* version 2.17,
+   in which https://github.com/PrincetonUniversity/VST/issues/885 is resolved.
+*)
 
+lazymatch goal with
+| |- semax _ _ (Ssequence (Scall _ _ _) _) _ =>
+  eapply semax_seq';
+    [new_prove_call_setup;
+     clear_Delta_specs; clear_MORE_POST;
+     [ .. |
+      lazymatch goal with
+      | |- _ -> semax _ _ (Scall (Some _) _ _) _ =>
+         forward_call_id1_wow
+      | |- call_setup2 _ _ _ _ _ _ _ _ _ _ _ _ ?retty _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ->
+                semax _ _ (Scall None _ _) _ =>
+        tryif (unify retty Tvoid)
+        then forward_call_id00_wow
+        else forward_call_id01_wow
+     end]
+   | after_forward_call ]
+| |- semax _ _ (Ssequence (Ssequence (Scall (Some ?ret') _ _)
+                                       (Sset _ (Ecast (Etempvar ?ret'2 ?ty1) ?ty2))) _) _ =>
+       unify ret' ret'2;
+       tryif  unify true (is_neutral_cast ty1 ty2)
+       then (eapply semax_seq';
+                [new_prove_call_setup;
+                clear_Delta_specs; clear_MORE_POST;
+                  [ .. | forward_call_id1_x_wow ]
+                |  after_forward_call ])
+       else rewrite <- seq_assoc; new_fwd_call'
+| |- semax _ _ (Ssequence (Ssequence (Scall (Some ?ret') _ _)
+                                       (Sset _ (Etempvar ?ret'2 _))) _) _ =>
+       unify ret' ret'2;
+       eapply semax_seq';
+         [new_prove_call_setup;
+          clear_Delta_specs; clear_MORE_POST;
+             [ .. | forward_call_id1_y_wow ]
+         |  after_forward_call ]
+| |- _ => rewrite <- seq_assoc; new_fwd_call'
+end.
