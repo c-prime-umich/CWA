@@ -1,13 +1,17 @@
 Require Import VST.floyd.functional_base.
-From vcfloat Require Import FPStdCompCert FPStdLib.
-From VSTlib Require spec_math.
-From mathcomp Require Import ssreflect ssrbool ssrfun eqtype ssrnat seq choice.
-From mathcomp Require Import fintype finfun bigop finset fingroup perm order.
-From mathcomp Require Import div ssralg countalg finalg zmodp matrix.
+From mathcomp Require Import boot algebra all_classical all_analysis order reals.  
+Import numFieldNormedType.Exports.
+From mathcomp.algebra Require Import arithmetic_tactic ring_tactic field_tactic.
 From mathcomp.zify Require Import ssrZ zify.
+Import measurable_realfun MeasurableRopen.
+Import Order.TTheory GRing.Theory Num.Theory GRing.
 From mathcomp Require Import Rstruct.
-
 Require LAProof.accuracy_proofs.export.
+
+From VSTlib Require spec_math.
+From vcfloat Require Import FPStdCompCert FPStdLib.
+
+
 Module F := LAProof.accuracy_proofs.mv_mathcomp.F.
 
 Require Import CWA.float_lemmas.
@@ -237,61 +241,46 @@ End DATA.
 End Fmodel.
 
 Module Rmodel.
+Open Scope R_scope.
+Open Scope order_scope.
+Open Scope ring_scope.
 
 
-Coercion Z.of_nat : nat >-> Z.
-Import Rdefinitions Rcomplements.
+Definition  R : numDomainType := RbaseSymbolsImpl_R__canonical__reals_Real.
 
-Coercion IZR: Z >-> R.
-Coercion FT2R: ftype >-> R.
-(*
-Lemma interpolate_array_aux  [n: nat]
-     (a: R) (Ha: (0 <= a <= IZR n)%R): 
-  is_true (leq (S(Z.to_nat (Zfloor a)))  n.+1).
-Proof.
-destruct Ha as [_ H].
-pose proof (Zfloor_lb a).
-assert (IZR (Zfloor a) <= IZR (Z.of_nat n)) by Lra.lra.
-apply RIneq.le_IZR in H1.
-lia.
-Qed.
-*)
+
+Notation "x <= y <= z :> T" := ((x : T) <= (y : T) <= (z : T)) (only parsing) : ring_scope.
 
 Definition interpolate_array [n: nat]  (y: 'rV[R]_n.+1) 
-      (a: R) (Ha: (0 <= a <= IZR n)%R)  : R :=
+      (a: R) (Ha: 0 <= a <= n%:R) :=
   let j := Zfloor a in
   let j' := @Ordinal n.+1 (minn (Z.to_nat j) n) (interpolate_array_aux n j) in
   (if  (Z.to_nat (j + 1) < n.+1)%nat as b return (leq (S (Z.to_nat (j + 1))) n.+1 = b -> R)
    then fun H0 :  (Z.to_nat (j + 1) < n.+1)%nat = true => 
      let j1' := @Ordinal n.+1 (Z.to_nat (j+1)) H0 in
-        (IZR(j+1) - a) * y ord0 j' + (a-IZR j) * y ord0 j1'
+        ((Z.to_nat(j+1))%:R - a) * y ord0 j' + (a-(Z.to_nat j)%:R) * y ord0 j1'
    else fun=> y ord0 j') erefl.
 
 Lemma interpolate_aux (n Nfr:  nat)  (Hfr: (0 < Nfr)%nat)  (k: 'I_Nfr.+1):
-  0 <= (k/IZR Nfr)*n <= IZR n.
+  0 <= ((nat_of_ord k)%:R/Nfr%:R)*n%:R <= n%:R :> R.
 Proof.
-split.
-apply Stdlib.Rmult_le_pos_pos.
-apply Stdlib.Rdiv_pos_compat.
-apply RIneq.IZR_le. lia.
-apply RIneq.IZR_lt. lia.
-apply RIneq.IZR_le. lia.
-rewrite -{2}(Raxioms.Rmult_1_l (IZR n)).
-apply RIneq.Rmult_le_compat_r.
-apply RIneq.IZR_le. lia.
-apply RAux.Rdiv_le_left.
-apply RIneq.IZR_lt. lia.
-rewrite Raxioms.Rmult_1_l.
-apply RIneq.IZR_le.
-apply inj_le.
-destruct k.
-simpl.
+red; rewrite andb_true_iff; split.
+apply mulr_ge0. apply divr_ge0. apply ler0n.  apply ler0n.  apply ler0n.
+rewrite -{2}(mul1r n%:R).
+apply ler_pM; try lra.
+apply divr_ge0; apply ler0n.
+apply ler0n.
+rewrite ler_pdivrMr.
+rewrite -(ltr_nat R O Nfr) in Hfr; auto.
+rewrite mul1r.
+rewrite ler_nat.
+move: (ltn_ord k) => Hk.
 lia.
 Qed.
 
 Definition interpolate [n Nfr: nat] (Hfr: (0 < Nfr)%nat)
          (y: 'rV[R]_n.+1) (k: 'I_Nfr.+1) : R :=
-    interpolate_array y ((k / IZR Nfr)*n) (interpolate_aux n Nfr Hfr k).
+    interpolate_array y ((k%:R / Nfr%:R)*n%:R) (interpolate_aux n Nfr Hfr k).
 
 Section DATA.
 Variable D: Data.t.
@@ -300,14 +289,16 @@ Let Nfr := Data.Nfr D.
 Let Nbg := Data.Nbg D.
 Let BG := Data.BG D.
 Let waves := Data.waves D.
-Let Hfr: (1 < Z.of_nat (Data.Nfr D).+1 /\ Z.of_nat ((Data.Nb D).+1 * (Data.Nfr D).+1) <= Int.max_signed)%Z := Data.Hfr D.
-Let Hfr':  (1 < Z.of_nat Nfr.+1 /\  Z.of_nat (S Nfr) <= Int.max_signed)%Z := N_range Hfr.
-Let Hbg : (Z.of_nat (Nb.+1 * Nbg.+1) <= Int.max_signed)%Z := Data.Hbg D.
+Let Hfr := Data.Hfr D.
+Let Hfr'  := N_range Hfr.
+Let Hbg := Data.Hbg D.
 Let Nw : nat := seq.size waves.
-Let dt := Data.dt D.
+Let dt := FT2R (Data.dt D).
 Let W := Fmodel.W D.
 
-Lemma Hfr'': (0 < Nfr)%nat.
+Definition L : R := 2 * trigonometry_functions.pi.
+
+Lemma Hfr'': (0 < Nfr)%N.
 Proof. lia. Qed.
 
 Definition v (w: 'I_Nw) (k: 'I_Nfr.+1) : R :=
@@ -320,31 +311,31 @@ Definition σ (w: 'I_Nw) (k: 'I_Nfr.+1) : R :=
    @interpolate _ Nfr Hfr'' (map_mx FT2R (Wave.σ (W w ord0))) (inord k).
 
 Definition range2pi (x: R) : R :=
-            x-L*floor(x/L).
+            x-L*Rfloor(x/L).
 
 Definition wrap (x: R) : R :=
      range2pi (x+Rtrigo1.PI) - Rtrigo1.PI .
 
 Definition θw (w: 'I_Nw) (k: 'I_Nfr.+1) : R :=
-  foldl (fun (x: R) (j: 'I_Nfr.+1) => range2pi (x + v w j * FT2R dt)) (FT2R (Wave.θ0 (W w ord0))) (take k (ord_enum Nfr.+1)).
+  foldl (fun (x: R) (j: 'I_Nfr.+1) => range2pi (x + v w j * dt)) (FT2R (Wave.θ0 (W w ord0))) (take k (ord_enum Nfr.+1)).
 
 Definition dx (w: 'I_Nw) (i: 'I_Nb.+1) (k: 'I_Nfr.+1) : R :=
-     wrap ( i * (L / IZR Nb.+1) - θw w k).
+     wrap ( i%:R * (L / Nb.+1%:R) - θw w k).
 
 Definition waveform (w: 'I_Nw) (i: 'I_Nb.+1) (k: 'I_Nfr.+1) : R :=
   (A w k * Rtrigo_def.exp (- ((dx w i k * dx w i k) / (2 * (σ w k * σ w k))))).
 
 Definition signal  (i: 'I_Nb.+1) (k: 'I_Nfr.+1) : R :=
-  \big[Rplus/0]_(w' < 1+Nw) 
-          match split w' with
+  \sum_(w' < 1+Nw) 
+          match fintype.split w' with
            | inl _ => FT2R (Fmodel.BGval D i k)
            | inr w => waveform w i k
            end.
 
-Definition energy_sum := \big[Rplus/0]_k  Rbasic_fun.Rabs(col_maj (Data.X D) k ord0).
+Definition energy_sum := \sum_k  `| (col_maj (map_mx FT2R (Data.X D)) k ord0)|.
 
 Definition diff_sum := 
-   \big[Rplus/0]_k Rbasic_fun.Rabs (col_maj  (\matrix_(i,k) (Data.X D i k - signal i k)%R) k ord0).
+   \sum_k `| col_maj  (\matrix_(i,k) (map_mx FT2R (Data.X D) i k - signal i k)%R) k ord0 |.
 
 Definition result_real := diff_sum / energy_sum.
 
@@ -538,7 +529,8 @@ rewrite <- val_ord_enum.
 simpl.
 auto.
 Qed.
-Definition diff : 'M_(Nb.+1,Nfr.+1) := \matrix_(i,k) (BMINUS (X i k) (Fmodel.signal D i k)).
+
+Definition diff : 'M[ftype Tdouble]_(Nb.+1,Nfr.+1) := \matrix_(i,k) (BMINUS (X i k) (Fmodel.signal D i k)).
 
 Lemma Fmodel_signal_eq:
  forall (k: 'I_Nfr.+1) (i: 'I_Nb.+1),

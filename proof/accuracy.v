@@ -1,12 +1,13 @@
 Require Import VST.floyd.functional_base.
 From vcfloat Require Import FPStdCompCert FPStdLib.
 From VSTlib Require spec_math.
-From mathcomp Require Import ssreflect ssrbool ssrfun eqtype ssrnat seq choice.
-From mathcomp Require Import fintype finfun bigop finset fingroup perm order.
-From mathcomp Require Import div ssralg countalg finalg zmodp matrix.
+From mathcomp Require Import boot algebra all_classical all_analysis order reals.  
+Import numFieldNormedType.Exports.
+From mathcomp.algebra Require Import arithmetic_tactic ring_tactic field_tactic.
 From mathcomp.zify Require Import ssrZ zify.
+Import measurable_realfun MeasurableRopen.
+Import Order.TTheory GRing.Theory Num.Theory GRing.
 From mathcomp Require Import Rstruct.
-
 Require LAProof.accuracy_proofs.export.
 Module F := LAProof.accuracy_proofs.mv_mathcomp.F.
 
@@ -18,63 +19,48 @@ Unset Strict Implicit.
 Unset Printing Implicit Defensive.
 Set Bullet Behavior "Strict Subproofs".
 
-Locate interpolate.
-
-About Rmodel.interpolate.
-
-(*
-Fmodel.interpolate :
-forall [n Nfr : nat],
-1 < Z.of_nat Nfr.+1 <= Int.max_signed ->
-Z.of_nat n.+1 <= Int.max_signed -> 'rV_n.+1 -> 'I_Nfr.+1 -> ftype Tdouble
-
-Rmodel.interpolate :
-forall [n Nfr : nat], 'rV_n.+1 -> 'I_Nfr.+1 -> Rdefinitions.RbaseSymbolsImpl.R
-*)
-
-
 Module Interpolate.
-Section INTERPOLATE.
-Import Reals.
+
+Import Rmodel.
+Open Scope R_scope.
+Open Scope order_scope.
+Open Scope ring_scope.
+
 
 Definition lipschitz (f: R -> R) (lo hi: R) (K: R) := 
-  forall x y : R, (lo <= x <= hi)%R -> (lo <= y <= hi)%R ->  (Rabs (f x - f y) <= K * Rabs (x - y))%R.
+  forall x y : R, (lo <= x <= hi) -> (lo <= y <= hi)%R ->  (`|f x - f y| <= K * `|x - y|).
 
 Definition array_diffbound [n: nat] (y: 'rV[R]_n.+1) (b: R) := 
-  forall i: 'I_n, (Rabs (y ord0 (inord i) - y ord0 (inord (i+1))) <= b)%R.
+  forall i: 'I_n, `| y ord0 (inord i) - y ord0 (inord (i+1)) |  <= b.
 
-Lemma Rminmax: forall (lo hi x: R), (lo <= hi)%R -> (lo <= Rmin (Rmax x lo) hi <= hi)%R.
+
+
+Definition Rminmax (lo hi x: R) := if (x < lo) then lo else if (x>hi) then hi else x.
+
+Lemma Rminmax_lem lo hi x : lo <= hi -> lo <= Rminmax lo hi x <= hi.
 Proof.
 intros.
-split.
-apply Rmin_glb; auto.
-apply Rmax_r.
-apply Rmin_r.
-Qed.
-
-Lemma Rle_0_IZR_nat: forall n, (0 <= IZR (Z.of_nat n))%R.
-Proof.
-intros.
-apply IZR_le. lia.
+rewrite /Rminmax.
+destruct (x<lo) eqn:?H; try lra.
+destruct (hi<x) eqn:?H; try lra.
 Qed.
 
 Definition extend_interpolate_array [n: nat]  (y: 'rV[R]_n.+1) (x: R) : R :=
-  let a := Rmin (Rmax x 0) (IZR (Z.of_nat n)) in
-  Rmodel.interpolate_array y a (Rminmax 0 (IZR (Z.of_nat n)) x (Rle_0_IZR_nat _)).
-
+  let a := Rminmax 0 n%:R x in
+  Rmodel.interpolate_array y a (Rminmax_lem 0 n%:R x (@ler0n _ _)).
 
 Lemma interpolate_array1: 
  forall n (y: 'rV[R]_n.+1) (a: R)
-    (H:( 0 <= a <= IZR (Z.of_nat n))%R)
+    (H:  0 <= a <= n%:R)
     (H1: leq (S (Z.to_nat (Z.add (Raux.Zfloor a) 1))) (S n) = true),
   Rmodel.interpolate_array y a H = 
-    ((IZR (Raux.Zfloor a + 1) - a) * y ord0 (Ordinal (interpolate_array_aux n (Raux.Zfloor a))) +
-     (a - IZR (Raux.Zfloor a)) * y ord0 (Ordinal H1))%R.
+    (((Rfloor a + 1) - a) * y ord0 (Ordinal (interpolate_array_aux n (Raux.Zfloor a))) +
+     (a - Rfloor a) * y ord0 (Ordinal H1))%R.
 Admitted.
 
 Lemma interpolate_array2: 
  forall n (y: 'rV[R]_n.+1) (a: R)
-    (H:( 0 <= a <= IZR (Z.of_nat n))%R)
+    (H: 0 <= a <= n%:R)
     (H1: leq (S (Z.to_nat (Z.add (Raux.Zfloor a) 1))) (S n) = false),
   Rmodel.interpolate_array y a H = 
      y ord0 (Ordinal (interpolate_array_aux n (Raux.Zfloor a))).
@@ -82,22 +68,22 @@ Admitted.
 
 Lemma interpolate_array_lipschitz: forall [n: nat]
   (v: 'rV[R]_n.+1)
-  (b: R)   (Hbound: array_diffbound v (b * IZR (Z.of_nat n))),
-   lipschitz (extend_interpolate_array v) 0 (IZR (Z.of_nat n)) b.
+  (b: R)   (Hbound: array_diffbound v (b * n%:R)),
+   lipschitz (extend_interpolate_array v) 0 n%:R b.
 Proof.
 (** TODO:  Need to do induction on the nat difference between Zfloor x and Zfloor y *)
 intros.
 intros x y Hx Hy.
 red in Hbound.
 unfold extend_interpolate_array.
-set Ux := Rminmax _ _ x _. clearbody Ux.
-set Uy := Rminmax _ _ y _. clearbody Uy.
-set u := Rmin _ _.
-assert (u = x) by (clear - Hx; subst u; destruct Hx; rewrite ?Rmax_left ?Rmin_left; auto).
-set u' := Rmin _ _.
-assert (u' = y) by (clear - Hy; subst u'; destruct Hy; rewrite ?Rmax_left ?Rmin_left; auto).
-fold u in Ux.
-fold u' in Uy.
+set Ux := Rminmax_lem _ _ x _. clearbody Ux.
+set Uy := Rminmax_lem _ _ y _. clearbody Uy.
+set u := Rminmax _ _ _.
+assert (u = x) by (rewrite /u /Rminmax; destruct (x<_) eqn:?H; try lra; destruct (_ < x) eqn:?H; try lra).
+set u' := Rminmax _ _ _.
+assert (u' = y) by (rewrite /u' /Rminmax; destruct (y<_) eqn:?H; try lra; destruct (_ < y) eqn:?H; try lra).
+change (Rminmax _ _ _) with u in Ux.
+change (Rminmax _ _ _) with u' in Uy.
 revert Ux Uy.
 clearbody u.
 clearbody u'.
@@ -122,8 +108,6 @@ admit.
 rewrite ?interpolate_array2; auto.
 Abort.
 
-
-End INTERPOLATE.
 End Interpolate.
 
 Section S.
