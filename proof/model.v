@@ -251,36 +251,91 @@ Definition  R : numDomainType := RbaseSymbolsImpl_R__canonical__reals_Real.
 
 Notation "x <= y <= z :> T" := ((x : T) <= (y : T) <= (z : T)) (only parsing) : ring_scope.
 
-Definition interpolate_array [n: nat]  (y: 'rV[R]_n.+1) 
-      (a: R) (Ha: 0 <= a <= n%:R) :=
+Definition interpolate_array[n: nat]  (y: 'rV[R]_n.+1) (a: R)  :=
   let j := Zfloor a in
   let j' := @Ordinal n.+1 (minn (Z.to_nat j) n) (interpolate_array_aux n j) in
-  (if  (Z.to_nat (j + 1) < n.+1)%nat as b return (leq (S (Z.to_nat (j + 1))) n.+1 = b -> R)
-   then fun H0 :  (Z.to_nat (j + 1) < n.+1)%nat = true => 
-     let j1' := @Ordinal n.+1 (Z.to_nat (j+1)) H0 in
-        ((Z.to_nat(j+1))%:R - a) * y ord0 j' + (a-(Z.to_nat j)%:R) * y ord0 j1'
-   else fun=> y ord0 j') erefl.
+  let j1' := @Ordinal n.+1 (minn (Z.to_nat (j+1)) n) (interpolate_array_aux n (j+1)) in
+        ((Z.to_nat(j+1))%:R - a) * y ord0 j' + (a-(Z.to_nat j)%:R) * y ord0 j1'.
 
-Lemma interpolate_aux (n Nfr:  nat)  (Hfr: (0 < Nfr)%nat)  (k: 'I_Nfr.+1):
-  0 <= ((nat_of_ord k)%:R/Nfr%:R)*n%:R <= n%:R :> R.
+Definition int2nat (i: int) : nat :=
+ match i with
+ | Posz n => n
+ | Negz _ => O
+ end.
+
+Lemma interpolate_array_aux_alt :
+  forall (n : nat) (j : nat), is_true (minn j n < n.+1)%N.
+Proof. lia. Qed.
+
+Definition interpolate_array_alt[n: nat]  (y: 'rV[R]_n.+1) (a: R)  :=
+  let j := Num.floor a in
+  let j' := @Ordinal n.+1 (minn (int2nat j) n) (interpolate_array_aux_alt _ _) in
+  let j1' := @Ordinal n.+1 (minn (int2nat (j+1)) n) (interpolate_array_aux_alt _ _) in
+        ((int2nat(j+1))%:R - a) * y ord0 j' + (a-(int2nat j)%:R) * y ord0 j1'.
+
+Lemma IZR_intmul: forall n, Rdefinitions.IZR (Z_of_int n) = n%:~R.
 Proof.
-red; rewrite andb_true_iff; split.
-apply mulr_ge0. apply divr_ge0. apply ler0n.  apply ler0n.  apply ler0n.
-rewrite -{2}(mul1r n%:R).
-apply ler_pM; try lra.
-apply divr_ge0; apply ler0n.
-apply ler0n.
-rewrite ler_pdivrMr.
-rewrite -(ltr_nat R O Nfr) in Hfr; auto.
-rewrite mul1r.
-rewrite ler_nat.
-move: (ltn_ord k) => Hk.
-lia.
+intros.
+rewrite /intmul; destruct n; simpl.
+- rewrite -RIneq.INR_IZR_INZ INRE //.
+- rewrite RIneq.opp_IZR RealsE.
+  f_equal. rewrite -RIneq.INR_IZR_INZ INRE. lra.
+Qed.
+
+Lemma Zfloor_eq: forall x, Zfloor x = Z_of_int (Num.floor x).
+Proof.
+intros.
+apply Zfloor_imp.
+split.
+-
+pose proof (floor_le x).
+apply /RleP.
+rewrite -RealsE in H.
+set n := Num.floor x in H|-*. clearbody n.
+rewrite IZR_intmul. rewrite RealsE in H. auto.
+-
+pose proof (floorD1_gt x).
+apply /RltP.
+set n := Num.floor x in H|-*. clearbody n.
+rewrite RIneq.plus_IZR.
+rewrite IZR_intmul. rewrite ?RealsE.
+lra.
+Qed.
+
+Lemma Zfloor_Numfloor: forall (a:R),
+  (Z.to_nat (Zfloor a)) = int2nat (Num.floor a).
+Proof.
+move => a.
+rewrite Zfloor_eq.
+set u := Num.floor a. clearbody u.
+unfold Z_of_int.
+destruct u; simpl.
+apply Nat2Z.id.
+rewrite addn1 //.
+Qed.
+
+Lemma interpolate_array_eq: interpolate_array = interpolate_array_alt.
+Proof.
+extensionality n y a.
+rewrite /interpolate_array /interpolate_array_alt.
+f_equal; f_equal; f_equal; try apply ord_inj; simpl; rewrite ?Zfloor_Numfloor ?Zfloor_eq //.
+-
+f_equal.
+set u := Num.floor a. clearbody u. destruct u; simpl; try lia.
+destruct n0; auto.
+set u := add _ _. hnf  in u. subst u; cbv match.
+set u := Z.to_nat _. assert (u = 0) by lia. clearbody u. subst u. reflexivity.
+-
+f_equal.
+set u := Num.floor a. clearbody u. destruct u; simpl; try lia.
+destruct n0; auto.
+set u := add _ _. hnf  in u. subst u; cbv match.
+set u := Z.to_nat _. assert (u = 0) by lia. clearbody u. subst u. reflexivity.
 Qed.
 
 Definition interpolate [n Nfr: nat] (Hfr: (0 < Nfr)%nat)
          (y: 'rV[R]_n.+1) (k: 'I_Nfr.+1) : R :=
-    interpolate_array y ((k%:R / Nfr%:R)*n%:R) (interpolate_aux n Nfr Hfr k).
+    interpolate_array y ((k%:R / Nfr%:R)*n%:R).
 
 Section DATA.
 Variable D: Data.t.

@@ -28,85 +28,208 @@ Open Scope ring_scope.
 
 
 Definition lipschitz (f: R -> R) (lo hi: R) (K: R) := 
-  forall x y : R, (lo <= x <= hi) -> (lo <= y <= hi)%R ->  (`|f x - f y| <= K * `|x - y|).
+  forall x y : R, lo <= x <= hi -> lo <= y <= hi ->  (`|f x - f y| <= K * `|x - y|).
+
+Lemma lipschitz_i f lo hi K:
+  (forall x y,  lo <= x <= y -> y <= hi ->  (`|f x - f y| <= K * (y - x))) ->
+  lipschitz f lo hi K.
+Proof.
+intros H x y H0 H1.
+destruct (x <= y) eqn:?H.
+- rewrite (@ler0_norm _ (x-y)); try lra. rewrite opprB. apply H; lra.
+- rewrite (@ger0_norm _ (x-y)); try lra. rewrite distrC. apply H; try lra.
+Qed.
 
 Definition array_diffbound [n: nat] (y: 'rV[R]_n.+1) (b: R) := 
   forall i: 'I_n, `| y ord0 (inord i) - y ord0 (inord (i+1)) |  <= b.
 
 
-
-Definition Rminmax (lo hi x: R) := if (x < lo) then lo else if (x>hi) then hi else x.
-
-Lemma Rminmax_lem lo hi x : lo <= hi -> lo <= Rminmax lo hi x <= hi.
+Lemma int2nat_add: forall i j : int , 0 <= i -> 0 <= j -> int2nat (i+j) = int2nat i + int2nat j.
 Proof.
 intros.
-rewrite /Rminmax.
-destruct (x<lo) eqn:?H; try lra.
-destruct (hi<x) eqn:?H; try lra.
+destruct i,j; try discriminate.
+reflexivity.
 Qed.
 
-Definition extend_interpolate_array [n: nat]  (y: 'rV[R]_n.+1) (x: R) : R :=
-  let a := Rminmax 0 n%:R x in
-  Rmodel.interpolate_array y a (Rminmax_lem 0 n%:R x (@ler0n _ _)).
-
-Lemma interpolate_array1: 
- forall n (y: 'rV[R]_n.+1) (a: R)
-    (H:  0 <= a <= n%:R)
-    (H1: leq (S (Z.to_nat (Z.add (Raux.Zfloor a) 1))) (S n) = true),
-  Rmodel.interpolate_array y a H = 
-    (((Rfloor a + 1) - a) * y ord0 (Ordinal (interpolate_array_aux n (Raux.Zfloor a))) +
-     (a - Rfloor a) * y ord0 (Ordinal H1))%R.
+Lemma interpolate_array_lipschitz_aux1: 
+ forall [n: nat] (v0 : 'rV_n.+1) (b : R) (Hbound : array_diffbound v0 b)
+   (x: R) (Hx: 0 <= x <= n%:R),
+ `|interpolate_array_alt v0 x - v0 ord0 (inord (int2nat (Num.ceil x)))| <= b * ((Num.ceil x)%:~R - x).
+Proof.
+intros.
+rewrite /interpolate_array_alt.
+assert (H: 0 <= Num.ceil x) by (rewrite ceil_ge0; lra).
+assert (H0: Num.ceil x <= n%:R) by (rewrite ceil_le_int; lra).
+assert (Hc: (int2nat (Num.ceil x) < n.+1)%N) by (unfold int2nat; destruct (Num.ceil x); lia).
+replace (inord (int2nat (Num.ceil x))) with (Ordinal Hc);
+  [ |  apply ord_inj; simpl; rewrite inordK; auto].
+assert (Hi: (minn (int2nat (Num.floor x)) n < n.+1)%N) by lia.
+replace (Ordinal (interpolate_array_aux_alt n (int2nat (Num.floor x)))) with (Ordinal Hi)
+ by (apply ord_inj; auto).
+set i := int2nat (Num.floor x) in H|-*.
+assert (Hi1:  (minn (i.+1) n < n.+1)%N) by lia.
+replace (Ordinal  (interpolate_array_aux_alt n (int2nat (Num.floor x+1)))) with (Ordinal Hi1).
+2:{ apply ord_inj; simpl. f_equal.
+ rewrite int2nat_add; try lia. rewrite floor_ge0. lra.
+ fold i. simpl. lia.
+}
+destruct (i<n)%N eqn:?Hin.
+-
+specialize (Hbound (Ordinal Hin)).
+simpl in Hbound.
+replace (Ordinal Hi) with (@inord n i)
+  by (apply ord_inj; rewrite inordK; simpl; lia).
+replace (Ordinal Hi1) with (@inord n (i+1))
+  by (apply ord_inj; rewrite inordK; simpl; lia).
+set e := fun_of_matrix v0 ord0 (inord i) in Hbound|-*.
+set f := fun_of_matrix v0 ord0 (inord _) in Hbound|-*.
+destruct (x==n%:R) eqn:?Hxn; [ | destruct (Num.floor x == Num.ceil x) eqn:?H].
++
+move :Hxn => /eqP Hxn; subst x.
+assert (@Num.ceil R n%:R == Posz n) by (rewrite ceil_eq; lra).
+set u := @Num.ceil R n%:R in Hc H0 H H1|-*.
+clearbody u. move :H1 => /eqP H1; subst u.
+fold i in Hi.
+simpl in Hc.
+replace (Ordinal _) with (@inord n  i)
+  by (apply ord_inj; rewrite inordK; simpl; lia).
+replace (Ordinal _) with (@inord n  n)
+  by (apply ord_inj; rewrite inordK; simpl; lia).
+fold e. unfold intmul.
+assert (i== n)%N. {
+ rewrite /i. clear - n.
+ assert (@Num.floor R n%:R = n). {
+   apply /eqP. rewrite floor_eq intrD1. 
+   unfold intmul. lra.
+ } rewrite H. simpl.
+ apply eq_refl.
+ }
+ move :H1 => /eqP H1; subst i.
+ replace (@inord n n) with (@inord n (int2nat (@Num.floor R n%:R))).
+  2: apply ord_inj; rewrite ?inordK; lia.
+ change (fun_of_matrix _ _ _) with e.
+rewrite int2nat_add; lia.
++
+  assert (Hxx: (Num.floor x)%:~R = x) by admit.
+   revert H0 Hc.
+     move :H1 => /eqP H1; rewrite -H1 => H0 Hc.
+    replace (Ordinal Hc) with (@inord n i).
+    2: apply ord_inj; simpl; rewrite inordK; lia.
+    set k := Ordinal Hi. replace k with (@inord n i); subst k.
+    2: apply ord_inj; simpl; rewrite inordK; lia.
+  fold e.
+  set u := (_ - x). replace u with (1:R) by admit. clear u.
+   rewrite Hxx. 
+ replace (_ + _ - _) with ((x-i%:R)*f); [ | lra].
+ rewrite /i.
+  destruct (Num.floor x) as [k | k]; simpl. rewrite -Hxx.
+  rewrite /intmul. replace (_ * f) with( 0:R) by lra.
+  rewrite normr0. lra.
+  rewrite -Hxx. rewrite /intmul. 
+  clear - Hxx Hx. clearbody f. clear i.
+   assert (k=0) by admit.
+   subst k. assert ((1 *- 0.+1 - 0)*f = 0) by lra. rewrite H.
+  rewrite normr0. lra.
++ 
+ replace (Ordinal Hc) with (@inord n (i+1)) by admit.
+ set k := Ordinal Hi.
+replace k with (@inord n i)
+  by (apply ord_inj; rewrite inordK; simpl; lia). clear k.
+ fold f. rewrite int2nat_add; try lia. rewrite floor_ge0; lra.
+  fold i.
+  assert (Num.ceil x = Num.floor x + 1) by admit.
+  rewrite H2.
+ rewrite intrD1.
+ replace ((Num.floor x)%:~R) with ((i%:R):R) by admit.
+ change (Z.to_nat 1) with (S O).
+ rewrite natrD.
+set u := ((i%:R + 1 - x) * e + (x - i%:R) * f - f).
+replace u with ((i%:R+1-x)* (e - f)) by (subst u; lra).
+clear u.
+set u := (i%:R+1-x).
+rewrite mulrC.
+assert (0 <= u) by admit.
+clearbody u. clearbody e. clearbody f.
+clear - H3 Hbound. simpl in *.
+rewrite normrM.
+rewrite (ger0_norm H3).
+apply ler_pM; auto.
 Admitted.
 
-Lemma interpolate_array2: 
- forall n (y: 'rV[R]_n.+1) (a: R)
-    (H: 0 <= a <= n%:R)
-    (H1: leq (S (Z.to_nat (Z.add (Raux.Zfloor a) 1))) (S n) = false),
-  Rmodel.interpolate_array y a H = 
-     y ord0 (Ordinal (interpolate_array_aux n (Raux.Zfloor a))).
-Admitted.
 
 Lemma interpolate_array_lipschitz: forall [n: nat]
   (v: 'rV[R]_n.+1)
-  (b: R)   (Hbound: array_diffbound v (b * n%:R)),
-   lipschitz (extend_interpolate_array v) 0 n%:R b.
+  (b: R)   (Hbound: array_diffbound v b),
+   lipschitz (interpolate_array v) 0 n%:R b.
 Proof.
-(** TODO:  Need to do induction on the nat difference between Zfloor x and Zfloor y *)
 intros.
+rewrite interpolate_array_eq.
+apply lipschitz_i.
 intros x y Hx Hy.
-red in Hbound.
-unfold extend_interpolate_array.
-set Ux := Rminmax_lem _ _ x _. clearbody Ux.
-set Uy := Rminmax_lem _ _ y _. clearbody Uy.
-set u := Rminmax _ _ _.
-assert (u = x) by (rewrite /u /Rminmax; destruct (x<_) eqn:?H; try lra; destruct (_ < x) eqn:?H; try lra).
-set u' := Rminmax _ _ _.
-assert (u' = y) by (rewrite /u' /Rminmax; destruct (y<_) eqn:?H; try lra; destruct (_ < y) eqn:?H; try lra).
-change (Rminmax _ _ _) with u in Ux.
-change (Rminmax _ _ _) with u' in Uy.
-revert Ux Uy.
-clearbody u.
-clearbody u'.
-subst u u'.
-intros.
-clear Hx Hy.
-destruct (leq (S (Z.to_nat (Z.add (Raux.Zfloor x) 1))) (S n)) eqn:H1;
-destruct (leq (S (Z.to_nat (Z.add (Raux.Zfloor y) 1))) (S n)) eqn:H2.
+destruct (x <= (Num.floor y)%:~R) eqn:?H.
 -
-rewrite ?interpolate_array1; auto.
+assert (H': Num.ceil x <= Num.floor y) by (rewrite ceil_le_int //).
+pose k := absz (Num.floor y - Num.ceil x).
+pose e := (Num.ceil x)%:~R - x.
+pose f := y - (Num.floor y)%:~R.
+assert (y - x = e + k%:R + f). {
+  clear - Hx H H'. simpl in *.
+  subst k e f.
+  rewrite natr_absz.
+  have: (`|Num.floor y - Num.ceil x| == Num.floor y - Num.ceil x).
+  rewrite -ger0_def subr_ge0 //.
+  move => /eqP H1.
+  rewrite {}H1.
+  lra.
+}
+rewrite H0.
+rewrite mulrDr.
+rewrite (mulrDr _ e).
+apply /RleP; eapply RIneq.Rle_trans; apply /RleP.
+apply (@ler_distD R R (v0 ord0 (inord (int2nat (Num.floor y))))).
+apply lerD.
+apply /RleP; eapply RIneq.Rle_trans; apply /RleP.
+apply (@ler_distD R R (v0 ord0 (inord (int2nat (Num.ceil x))))).
+apply lerD.
++
+subst e.
+assert (0 <= x <= n%:R) by lra.
+clear dependent y. simpl in x.
+apply interpolate_array_lipschitz_aux1; auto.
++
+admit.
++
+admit.
+-
+assert ((Num.floor x == Num.floor y) && (Num.ceil x == Num.ceil y)). {
+ red  in Hx; rewrite andb_true_iff in Hx; destruct Hx as [_ Hxy]. clear - H Hxy.
+ simpl in *.
+ move :(real_floor_itv (num_real x)); rewrite intrD => RANGEx.
+ move :(real_floor_itv (num_real y)); rewrite intrD => RANGEy.
+ destruct ((Num.floor y)%:~R < x) eqn:?H.
+ + 
+ destruct (Num.floor y < Num.floor x) eqn:?H.
+  rewrite floor_lt_int in H1. lra.
+ destruct (Num.floor x < Num.floor y) eqn:?H.
+  rewrite floor_lt_int in H2. lra.
+  assert (Num.floor x == Num.floor y). lia.
+  rewrite H3; simpl.
+  clear H1 H2 H.
+  move :H3 => /eqP H3.
+  rewrite -H3 in H0 RANGEy.
+  rewrite ?ceil_floor.
+ set u := (_ \is a _); destruct u eqn:?H; subst u.
+ rewrite intrEfloor in H. lra.
+ simpl.
+ rewrite H3.
+ set u := (_ \is a _); destruct u eqn:?H; subst u;
+ simpl; rewrite ?addr0; auto.
+ exfalso.
+ assert ((Num.floor x)%:~R == (Num.floor y)%:~R :>R) by (rewrite H3 //).
+ move :H1;  rewrite intrEfloor => /eqP H1.
+ rewrite H1 in H2. lra.
+Admitted.
 
-admit.
--
-rewrite interpolate_array1; auto.
-rewrite interpolate_array2; auto.
-admit.
--
-rewrite interpolate_array2; auto.
-rewrite interpolate_array1; auto.
-admit.
--
-rewrite ?interpolate_array2; auto.
-Abort.
 
 End Interpolate.
 
