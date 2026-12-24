@@ -3,6 +3,8 @@
 -arg -w -arg -notation-overridden,-notation-incompatible-prefix,-ambiguous-paths
 checker.v
 float_lemmas.v
+interpolate_model.v
+interpolate_accuracy.v
 model.v
 spec_checker.v
 verif_checker.v

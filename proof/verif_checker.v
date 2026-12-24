@@ -2,7 +2,7 @@ Require Import VST.floyd.proofauto.
 From vcfloat Require Import FPStdCompCert FPStdLib.
 From VSTlib Require Import spec_math spec_malloc.
 From LAProof Require Import spec_densemat densemat_lemmas.
-From CWA Require Import checker model spec_checker.
+From CWA Require Import checker interpolate_model model spec_checker.
 
 From mathcomp Require (*Import*) ssreflect ssrbool ssrfun eqtype ssrnat seq choice.
 From mathcomp Require (*Import*) fintype finfun bigop finset fingroup perm order.

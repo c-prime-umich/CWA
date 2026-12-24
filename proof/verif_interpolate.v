@@ -2,7 +2,7 @@ Require Import VST.floyd.proofauto.
 From vcfloat Require Import FPStdCompCert FPStdLib.
 From VSTlib Require Import spec_math spec_malloc.
 From LAProof Require Import spec_densemat densemat_lemmas.
-From CWA Require Import checker model spec_checker.
+From CWA Require Import checker interpolate_model model spec_checker.
 
 From mathcomp Require (*Import*) ssreflect ssrbool ssrfun eqtype ssrnat seq choice.
 From mathcomp Require (*Import*) fintype finfun bigop finset fingroup perm order.
@@ -118,7 +118,7 @@ apply prop_right.
 simpl. f_equal.
 unfold Fmodel.interpolate.
 fold a.
-set (Haux := Fmodel.interpolate_aux _ _ _ _). 
+set (Haux := Fmodel.interpolate_aux _ _ _). 
 replace Haux with H by apply proof_irr.
 clear Haux. clear H6 H5 H4 H2 PNyp.
 unfold Fmodel.interpolate_array.

@@ -2,7 +2,7 @@ Require Import VST.floyd.proofauto.
 From vcfloat Require Import FPStdCompCert FPStdLib.
 From VSTlib Require Import spec_math spec_malloc.
 From LAProof Require Import spec_densemat densemat_lemmas.
-From CWA Require Import checker model spec_checker.
+From CWA Require Import checker interpolate_model model spec_checker.
 
 From mathcomp Require (*Import*) ssreflect ssrbool ssrfun eqtype ssrnat seq choice.
 From mathcomp Require (*Import*) fintype finfun bigop finset fingroup perm order.
@@ -147,7 +147,7 @@ Definition MAXW_eq: MAXW=100 := proj2_sig (opaque_constant 100).
 Hint Rewrite MAXW_eq: rep_lia.
 
 Definition updateθ_ [Nfr: nat] (Hfr: 1 < Z.of_nat (S Nfr) <= Int.max_signed) (k: 'I_(S Nfr)) (dt: ftype Tdouble) (θ: ftype Tdouble) (w : Wave.t) : ftype Tdouble :=
-  let v := Fmodel.interpolate Hfr (Wave.Hn w) (Wave.v w) (@inord Nfr (ssrnat.subn k 1)) in
+  let v := Fmodel.interpolate Hfr (Wave.Hn w) (Wave.v w ord0) (@inord Nfr (ssrnat.subn k 1)) in
    range2pi (@BPLUS _ Tdouble θ (BMULT v dt)).
 
 Definition force_float (v: val) : ftype Tdouble := 
@@ -488,8 +488,8 @@ assert (Hθ'': map snd (θw'' i) = map fst wx). { subst θw''. simpl. specialize
 deadvars!.
 forward_if 
   (PROP ( )
-   LOCAL (temp _sigma (Vfloat (Fmodel.interpolate (N_range Hfr) Hn σ (Ordinal Hk)));
-    temp _A (Vfloat (Fmodel.interpolate (N_range Hfr) Hn A (Ordinal Hk)));
+   LOCAL (temp _sigma (Vfloat (Fmodel.interpolate (N_range Hfr) Hn (σ ord0) (Ordinal Hk)));
+    temp _A (Vfloat (Fmodel.interpolate (N_range Hfr) Hn (A ord0) (Ordinal Hk)));
    temp _Nt (Vint (Int.repr (Z.pos (PosDef.Pos.of_succ_nat N)))); temp _w (Vint (Int.repr w));
    temp _a (Vfloat (seq.foldl BPLUS (fun_of_matrix BG i' j') (sublist 0 w ew))); temp _i (Vint (Int.repr i));
    temp _bg_col (Vint (Int.repr (Z.of_nat (nat_of_ord j')))); temp _k (Vint (Int.repr k));
@@ -589,7 +589,7 @@ rewrite Znth_app1 by list_solve.
 replace (w - _) with 0 by list_solve.
 rewrite sublist_len_1 by list_solve.
 rewrite Znth_0_cons.
-set (vt := Fmodel.interpolate _ _ v _).
+set (vt := Fmodel.interpolate _ _ (v ord0) _).
 generalize H1; unfold iteri_upto at 1. simpl seq.foldl. intros Hx; inv Hx.
 assert (is_float (fst (Znth w θw'))). {
  apply Hk0 in H6. rewrite Forall_Znth in H6. apply H6. list_solve.
@@ -754,7 +754,7 @@ rewrite !map_app, !Znth_app1 by list_solve.
   prove_float_exprs_equal.
  ++
  forward.
- pose (σ' := Fmodel.interpolate (N_range Hfr) Hn σ (Ordinal Hk)).
+ pose (σ' := Fmodel.interpolate (N_range Hfr) Hn (σ ord0) (Ordinal Hk)).
  pose (exparg := BOPP (BDIV (BMULT (wrap iLBθ) (wrap (iLBθ))) (BMULT (Zconst _ 2) (BMULT σ' σ')))).
  freeze FR1 := - .
  forward_call exparg. simpl firstn.
