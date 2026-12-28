@@ -19,7 +19,6 @@ Unset Strict Implicit.
 Unset Printing Implicit Defensive.
 Set Bullet Behavior "Strict Subproofs".
 
-Section LIPSCHITZ.
 Import interpolate_model.Rmodel.
 Open Scope R_scope.
 Open Scope order_scope.
@@ -325,4 +324,88 @@ apply interpolate_array_aux with (i:= Num.floor x); auto.
    move:(floor_itv y); lra.
 Qed. 
 
-End LIPSCHITZ.
+Section S.
+Import Reals.
+Variable n : nat.
+Variable Hn0: leq 1 n.
+Variable Hn: (Z.of_nat n.+1 < Int.max_signed)%Z.
+Variable Nfr: nat.
+Variable Hfr: (1 < Z.of_nat Nfr.+1 <= Int.max_signed)%Z.
+Variable f: 'I_n.+1 -> ftype Tdouble.
+Variable b: R.
+Variable Hbound: array_diffbound (FT2R \o f) b.
+Variable k: 'I_Nfr.+1.
+
+Definition ibound1 : R. Admitted.
+Definition ibound2 : R. Admitted.
+
+Lemma Hfr': is_true (leq 1 Nfr).
+Proof. lia. Qed.
+
+Definition a_hat :=  BMULT (BDIV (Zconst _ (Z.of_nat k)) (Zconst _ (Z.of_nat Nfr))) (Zconst Tdouble (Z.of_nat n)).
+Definition a : R := (nat_of_ord k)%:R / Nfr%:R * n%:R.
+(**)
+
+Definition a_err :R. Admitted.
+
+Lemma a_hat_finite: Binary.is_finite a_hat.
+Admitted.
+
+Lemma a_accuracy: (Rabs (FT2R a_hat - a) <= a_err)%R.
+Admitted.
+
+Lemma a_rangeF: is_true (0 <= FT2R a_hat <= n%:R).
+Admitted.
+
+Lemma a_rangeR: is_true (0 <= a <= n%:R).
+Admitted.
+
+Lemma b_ge0: (0 <= b).
+Proof.
+ move :(Hbound (Ordinal Hn0)). set u := _ - _. clearbody u. move :(normr_ge0 u). lra.
+Qed.
+
+Lemma Zfloor_BFLOOR: forall x: ftype Tdouble,
+  Binary.is_finite x ->
+  Raux.Zfloor (FT2R x) = Binary.Btrunc _ _ (BFLOOR x).
+Proof.
+intros.
+(* pose proof Float_to_int_BFLOOR.
+rewrite Rmodel.Zfloor_eq.
+*)
+Admitted.
+
+Lemma interpolate_accuracy: 
+ (Rabs (FT2R (Fmodel.interpolate Hfr Hn f k) - Rmodel.interpolate Hfr' (FT2R \o f) k)
+     <= ibound1 + b * a_err)%R.
+Proof.
+unfold Fmodel.interpolate, interpolate.
+fold a_hat.
+change (_ * _) with a.
+apply RAux.Rabs_triang2 with (interpolate_array (FT2R \o f) (FT2R a_hat)).
+-
+unfold Fmodel.interpolate_array.
+unfold interpolate_array.
+rewrite Zfloor_BFLOOR.
+apply a_hat_finite.
+set a' := Binary.Btrunc _ _ _.
+unfold ssrfun.comp.
+set i := Ordinal (interpolate_model.interpolate_array_aux _ a').
+set i1 := Ordinal (interpolate_model.interpolate_array_aux _ (a' + 1)).
+admit.
+-
+eapply Rle_trans.
+rewrite RabsE.
+apply /RleP.
+apply interpolate_array_lipschitz; try eassumption.
+apply a_rangeF.
+apply a_rangeR.
+change mul with Rmult.
+apply Rmult_le_compat_l. apply /RleP. apply b_ge0.
+rewrite -RabsE. apply a_accuracy.
+Admitted.
+
+End S.
+
+
+
