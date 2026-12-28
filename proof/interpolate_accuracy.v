@@ -324,14 +324,19 @@ apply interpolate_array_aux with (i:= Num.floor x); auto.
    move:(floor_itv y); lra.
 Qed. 
 
+Definition max_Nfr : Z := 100000.
+Definition max_f : Z := 65536.
+
 Section S.
 Import Reals.
 Variable n : nat.
 Variable Hn0: leq 1 n.
-Variable Hn: (Z.of_nat n.+1 < Int.max_signed)%Z.
+Variable Hn: (Z.of_nat n.+1 <= max_Nfr)%Z.
 Variable Nfr: nat.
-Variable Hfr: (1 < Z.of_nat Nfr.+1 <= Int.max_signed)%Z.
+Variable Hfr: (1 < Z.of_nat Nfr.+1 <= max_Nfr)%Z.
 Variable f: 'I_n.+1 -> ftype Tdouble.
+Variable FINf: forall i, Binary.is_finite (f i).
+Variable MAXf: forall i, Rabs (FT2R (f i)) < IZR max_f.
 Variable b: R.
 Variable Hbound: array_diffbound (FT2R \o f) b.
 Variable k: 'I_Nfr.+1.
@@ -365,18 +370,53 @@ Proof.
  move :(Hbound (Ordinal Hn0)). set u := _ - _. clearbody u. move :(normr_ge0 u). lra.
 Qed.
 
+
+Lemma Hfr'': (1 < Z.of_nat Nfr.+1 <= Int.max_signed)%Z.
+Proof. unfold max_Nfr in *. rep_lia. Qed.
+
+Lemma Hn'': (Z.of_nat n.+1 < Int.max_signed)%Z.
+Proof. unfold max_Nfr in *. rep_lia. Qed.
+
+
 Lemma Zfloor_BFLOOR: forall x: ftype Tdouble,
   Binary.is_finite x ->
   Raux.Zfloor (FT2R x) = Binary.Btrunc _ _ (BFLOOR x).
 Proof.
 intros.
-(* pose proof Float_to_int_BFLOOR.
-rewrite Rmodel.Zfloor_eq.
-*)
+unfold BFLOOR. rewrite H.
+unfold Binary.Btrunc.
+rewrite Binary.B2BSN_BSN2B.
+apply eq_IZR.
+rewrite (BinarySingleNaN.Btrunc_correct (fprec Tdouble) (femax Tdouble) (fprec_lt_femax Tdouble)).
+destruct (BinarySingleNaN.Bnearbyint_correct _ _ (fprec_lt_femax Tdouble) BinarySingleNaN.mode_DN
+                 (Binary.B2BSN _ _  x)) as [? [? ?]].
+rewrite H0.
+rewrite Generic_fmt.round_generic.
+apply Generic_fmt.generic_format_round.
+apply FIX.FIX_exp_valid.
+apply Generic_fmt.valid_rnd_DN.
+rewrite FIX.round_FIX_IZR.
+f_equal. simpl.
+rewrite Binary.B2R_B2BSN.
+reflexivity.
+Qed.
+
+Lemma roundoff_error1: 
+ forall (lo hi x u v: ftype Tdouble),
+  Binary.is_finite lo /\ 0 <= FT2R lo <= IZR max_Nfr ->
+  Binary.is_finite hi /\ 0 <= FT2R hi <= IZR max_Nfr ->
+  Binary.is_finite x /\  0 <= FT2R x <= IZR max_Nfr ->
+  Binary.is_finite u /\ Rabs (FT2R u) < IZR max_f ->
+  Binary.is_finite v /\ Rabs (FT2R v) < IZR max_f ->
+(Rabs
+   (FT2R ((hi - x) * u + (x - lo) * v)%F64 -
+    ((FT2R hi - FT2R x) * FT2R u + (FT2R x - FT2R lo) * FT2R v)%R) <=
+ ibound1)%R.
 Admitted.
 
+
 Lemma interpolate_accuracy: 
- (Rabs (FT2R (Fmodel.interpolate Hfr Hn f k) - Rmodel.interpolate Hfr' (FT2R \o f) k)
+ (Rabs (FT2R (Fmodel.interpolate Hfr'' Hn'' f k) - Rmodel.interpolate Hfr' (FT2R \o f) k)
      <= ibound1 + b * a_err)%R.
 Proof.
 unfold Fmodel.interpolate, interpolate.
@@ -392,6 +432,55 @@ set a' := Binary.Btrunc _ _ _.
 unfold ssrfun.comp.
 set i := Ordinal (interpolate_model.interpolate_array_aux _ a').
 set i1 := Ordinal (interpolate_model.interpolate_array_aux _ (a' + 1)).
+rewrite -?INRE.
+rewrite ?INR_IZR_INZ.
+assert (0 <= a')%Z. {
+  subst a'.
+  pose proof a_rangeF.
+ pose proof a_hat_finite.
+ rewrite -Zfloor_BFLOOR; auto.
+ apply Raux.Zfloor_lub.
+ apply /RleP.
+  red in H. rewrite andb_true_iff in H. destruct H; auto.
+}
+rewrite ?Z2Nat.id; try lia.
+case Ha: (leq (S (Z.to_nat (Z.add a' 1))) (S n)).
++
+rewrite -(FT2R_Zconst Tdouble (a'+1)). pose Hn''; simpl; rep_lia.
+rewrite -(FT2R_Zconst Tdouble a'). pose Hn''; simpl; rep_lia.
+set lo := Zconst Tdouble a'.
+set hi := Zconst Tdouble (a'+1).
+set x := a_hat.
+set u := f i.
+set v := f i1.
+assert (0 <= FT2R hi <= IZR (max_Nfr)). {
+  unfold hi. clearbody a'. clear - H Ha Hn. unfold max_Nfr in *.
+ rewrite FT2R_Zconst. simpl; lia. 
+ red. rewrite andb_true_iff. split; apply /RleP; apply IZR_le; lia.
+}
+
+assert (0 <= FT2R lo <= IZR (max_Nfr)). {
+  unfold hi. clearbody a'. clear - H Ha Hn. unfold max_Nfr in *.
+ rewrite FT2R_Zconst. simpl; lia. 
+ red. rewrite andb_true_iff. split; apply /RleP; apply IZR_le; lia.
+}
+assert (Binary.is_finite lo). apply is_finite_Zconst. unfold max_Nfr in *; simpl; lia.
+assert (Binary.is_finite hi). apply is_finite_Zconst. unfold max_Nfr in *; simpl; lia.
+assert (Rabs (FT2R u) < IZR max_f). apply MAXf.
+assert (Rabs (FT2R v) < IZR max_f). apply MAXf.
+assert (0 <= FT2R x <= IZR (max_Nfr)). {
+  subst x. pose proof a_rangeF. clear - H6 Hn.
+ rewrite -INRE INR_IZR_INZ in H6.
+ red in H6|-*. rewrite andb_true_iff in H6|-*. destruct H6. rewrite H /=.
+ apply /RleP. move :H0 => /RleP H0.
+ eapply Rle_trans; try apply H0.
+ apply IZR_le. lia.
+}
+ assert (Binary.is_finite u) by apply FINf.
+ assert (Binary.is_finite v) by apply FINf.
+ assert (Binary.is_finite x) by apply a_hat_finite.
+ apply roundoff_error1; auto.
++
 admit.
 -
 eapply Rle_trans.

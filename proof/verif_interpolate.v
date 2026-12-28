@@ -83,7 +83,6 @@ simpl. f_equal.
 unfold Fmodel.interpolate.
 fold a.
 unfold Fmodel.interpolate_array.
-set (F := fun _: _ = false => _). clearbody F. simpl in F.
 rewrite ?Float_of_int_e by rep_lia.
 change (Binary.Btrunc _ _ _) with j. 
 change Float.sub with (@BMINUS _ Tdouble).
@@ -101,15 +100,8 @@ set (w := fun_of_matrix y ord0). clearbody w.
 clear - H.
 simpl in w.
 subst b.
-set (G := fun _ => _).
-transitivity (G H).
-subst G. simpl. 
-f_equal. f_equal. f_equal. f_equal. proof_irr. auto.
-clearbody G.
-clear - H.
-destruct (ssrnat.leq _ _); f_equal.
-apply proof_irr.
-discriminate.
+rewrite H.
+f_equal. f_equal. f_equal. apply ord_inj; simpl. lia.
 -
 assert (j= Z.of_nat Nt) by lia.
 clear H2 Hj0.
@@ -131,9 +123,6 @@ clearbody u. subst u.
 set (u := fun_of_matrix y ord0 _).  clearbody u. simpl in u.
 set (b := ssrnat.leq _ _).
 assert (b = false) by lia.
-set (F := fun _ => _). clearbody F.
-clearbody a.
-clear - H2.
-destruct b; auto; discriminate.
+rewrite H2. auto.
 Qed.
 
