@@ -1298,3 +1298,27 @@ intros.
     clear - Ht; rep_lia.    
 Qed.
 
+
+Lemma Zfloor_BFLOOR: forall x: ftype Tdouble,
+  Binary.is_finite x ->
+  Raux.Zfloor (FT2R x) = Binary.Btrunc _ _ (BFLOOR x).
+Proof.
+intros.
+unfold BFLOOR. rewrite H.
+unfold Binary.Btrunc.
+rewrite Binary.B2BSN_BSN2B.
+apply eq_IZR.
+rewrite (BinarySingleNaN.Btrunc_correct (fprec Tdouble) (femax Tdouble) (fprec_lt_femax Tdouble)).
+destruct (BinarySingleNaN.Bnearbyint_correct _ _ (fprec_lt_femax Tdouble) BinarySingleNaN.mode_DN
+                 (Binary.B2BSN _ _  x)) as [? [? ?]].
+rewrite H0.
+rewrite Generic_fmt.round_generic.
+apply Generic_fmt.generic_format_round.
+apply FIX.FIX_exp_valid.
+apply Generic_fmt.valid_rnd_DN.
+rewrite FIX.round_FIX_IZR.
+f_equal. simpl.
+rewrite Binary.B2R_B2BSN.
+reflexivity.
+Qed.
+

@@ -351,7 +351,7 @@ Definition a_hat :=  BMULT (BDIV (Zconst _ (Z.of_nat k)) (Zconst _ (Z.of_nat Nfr
 Definition a : R := (nat_of_ord k)%:R / Nfr%:R * n%:R.
 (**)
 
-Definition a_err :R. Admitted.
+Definition a_err :R := @FT2R Tdouble (2.5e-6)%F64.
 
 
 Lemma Hfr'': (1 < Z.of_nat Nfr.+1 <= Int.max_signed)%Z.
@@ -382,8 +382,8 @@ Definition formula1_bmap : boundsmap :=
                Build_varinfo Tdouble _lo 0 (IZR max_Nfr); 
                Build_varinfo Tdouble _hi 0 (IZR (max_Nfr+1));
                Build_varinfo Tdouble _x 0 (IZR max_Nfr);
-               Build_varinfo Tdouble _u 0 (IZR max_f);
-               Build_varinfo Tdouble _v 0 (IZR max_f)
+               Build_varinfo Tdouble _u (-IZR max_f) (IZR max_f);
+               Build_varinfo Tdouble _v (-IZR max_f) (IZR max_f)
         ]) in exact z).
 
 Definition formula1 lo hi x u v : ftype Tdouble := ((hi-x)*u + (x-lo)*v)%F64.
@@ -394,7 +394,7 @@ Definition formula1_reified := ltac:(let e' :=
 
 Derive ibound' 
  in  (forall vmap,  prove_roundoff_bound formula1_bmap vmap formula1_reified ibound')
- as formula1_accuracy'.
+ as formula1_accuracy.
 Proof.
 intros.
 prove_roundoff_bound.
@@ -407,46 +407,110 @@ match goal with |- (Rabs ?a <= _)%R => interval_intro (Rabs a) end.
 unfold ibound'; apply H.
 Qed.
 
-(*
-
-Definition testfun_vmap_list (x : ftype Tdouble) :=
-   [(_x, existT ftype _ x)].
-
-Definition testfun_vmap (x : ftype Tdouble) : valmap :=
- ltac:(make_valmap_of_list (testfun_vmap_list x)).
+Definition formula1_vmap (lo hi x u v : ftype Tdouble) : valmap :=
+ ltac:(make_valmap_of_list 
+   [(_lo, existT ftype _ lo); (_hi, existT ftype _ hi); (_x, existT ftype _ x); (_u, existT ftype _ u); (_v, existT ftype _ v)]).
 
 
-Lemma testfun_function_accuracy: function_accuracy testfun_r testfun_f testfun_f_acc.
+Definition _k : ident := 1%positive.  (* Variable name for position *)
+Definition _Nfr : ident := 2%positive.
+Definition _n: ident := 3%positive.
+
+Definition formula2_bmap : boundsmap :=
+ ltac:(let z := compute_PTree (boundsmap_of_list [ 
+               Build_varinfo Tdouble _k 0 (IZR max_Nfr); 
+               Build_varinfo Tdouble _Nfr 1 (IZR (max_Nfr));
+               Build_varinfo Tdouble _n 1 (IZR max_Nfr)
+        ]) in exact z).
+
+Definition formula2 k Nfr n : ftype Tdouble := ((k/Nfr)*n)%F64.
+
+Definition formula2_reified := ltac:(let e' :=
+  HO_reify_float_expr constr:([_k; _Nfr; _n]) formula2 in exact e').
+
+Derive a_err' 
+ in  (forall vmap,  prove_roundoff_bound formula2_bmap vmap formula2_reified a_err')
+ as formula2_accuracy.
 Proof.
-intros x [H H0].
-assert (boundsmap_denote testfun_bmap (testfun_vmap x)). {
-  apply boundsmap_denote_i; simpl; auto.
-  eexists; split; [ | split ; [ | split]]; try reflexivity; auto.
-}
-destruct (testfun_function_accuracy' (testfun_vmap x) H1).
-split; auto.
-set (a := _ - _); set (b := _ - _) in H3; replace a with b; auto.
-subst a b.
-f_equal.
-simpl.
-change (env_ _ _ _ _) with x.
-unfold testfun_r.
-f_equal.
-f_equal.
-unfold Defs.F2R; simpl.
-Lra.lra.
-unfold Defs.F2R; simpl.
-f_equal.
-Lra.lra.
+intros.
+prove_roundoff_bound.
+-
+ prove_rndval; interval. 
+-
+prove_roundoff_bound2.
+match goal with |- (Rabs ?a <= _)%R => field_simplify a end; [ | Lra.lra].
+match goal with |- (Rabs ?a <= _)%R => interval_intro (Rabs a) end.
+unfold a_err'; apply H.
 Qed.
-*)
+
+Definition formula2_vmap (k' Nfr' n' : ftype Tdouble) : valmap :=
+ ltac:(make_valmap_of_list 
+   [(_k, existT ftype _ k'); (_Nfr, existT ftype _ Nfr'); (_n, existT ftype _ n')]).
+
+Open Scope R.
+
+Lemma ibound_nonneg: 0 <= ibound.
+Proof.
+compute; Lra.lra.
+Qed. 
 
 End VCFLOAT.
 
+Lemma roundoff_error1: 
+ forall (lo hi x u v: ftype Tdouble),
+  Binary.is_finite lo /\ 0 <= FT2R lo <= IZR max_Nfr ->
+  Binary.is_finite hi /\ 0 <= FT2R hi <= IZR (max_Nfr+1) ->
+  Binary.is_finite x /\  0 <= FT2R x <= IZR max_Nfr ->
+  Binary.is_finite u /\ Rabs (FT2R u) <= IZR max_f ->
+  Binary.is_finite v /\ Rabs (FT2R v) <= IZR max_f ->
+(Rabs
+   (FT2R ((hi - x) * u + (x - lo) * v)%F64 -
+    ((FT2R hi - FT2R x) * FT2R u + (FT2R x - FT2R lo) * FT2R v)%R) <=
+ ibound)%R.
+Proof.
+intros * [? ?] [? ?] [? ?] [? ?] [? ?].
+set vm := formula1_vmap lo hi x u v.
+red in H0; rewrite andb_true_iff in H0; destruct H0.
+red in H2; rewrite andb_true_iff in H2; destruct H2.
+red in H4; rewrite andb_true_iff in H4; destruct H4.
+assert (  Automate.boundsmap_denote formula1_bmap vm ). {
+  apply Automate.boundsmap_denote_i; simpl; auto; repeat split;  unfold Maps.PTree.get, Maps.PTree.get'; simpl;
+   (eexists; split; [ | split3]; try reflexivity; auto;
+     try (apply Rabs_le_inv; apply /RleP; assumption);
+    split; apply /RleP; auto).
+}
+destruct (formula1_accuracy vm H12).
+apply Rle_trans with ibound'; [assumption |].
+compute; Lra.lra.
+Qed.
 
 Lemma a_accuracy: (Rabs (FT2R a_hat - a) <= a_err)%R.
-Admitted.
-
+Proof.
+set vm := formula2_vmap (Zconst Tdouble (Z.of_nat k)) (Zconst Tdouble (Z.of_nat Nfr)) (Zconst Tdouble (Z.of_nat n)).
+pose proof ltn_ord k.
+assert (  Automate.boundsmap_denote formula2_bmap vm ). {
+  unfold max_Nfr in *.
+  apply Automate.boundsmap_denote_i; simpl; auto; repeat split;  unfold Maps.PTree.get, Maps.PTree.get'; simpl;
+   (eexists; split; [ | split3]; try reflexivity; auto); clear vm; repeat  change (FPCore.FT2R ?A) with (FT2R A).
+- apply (is_finite_Zconst Tdouble); simpl; rep_lia.
+- unfold max_Nfr. rewrite FT2R_Zconst;[simpl; rep_lia | split; apply IZR_le; lia]. 
+- apply (is_finite_Zconst Tdouble); simpl; rep_lia.
+- unfold max_Nfr. rewrite FT2R_Zconst;[simpl; rep_lia | split; apply IZR_le; lia]. 
+- apply (is_finite_Zconst Tdouble); simpl; rep_lia.
+- unfold max_Nfr. rewrite FT2R_Zconst;[simpl; rep_lia | split; apply IZR_le; lia]. 
+}
+destruct (formula2_accuracy vm H0); clear H0.
+unfold a_hat.
+Print a.
+replace a with 
+  (FT2R (Zconst Tdouble (Z.of_nat k)) / FT2R (Zconst Tdouble (Z.of_nat Nfr)) * FT2R (Zconst Tdouble (Z.of_nat n))).
+2:{ rewrite /a. change (?A * ?B) with (Rmult A B). change (?A / ?B) with (Rdiv A  B).
+   repeat  f_equal;
+    rewrite -INRE INR_IZR_INZ -(FT2R_Zconst Tdouble) //; simpl; unfold max_Nfr in *; rep_lia.
+  }
+apply Rle_trans with a_err'; [assumption |].
+compute; Lra.lra.
+Qed.
 
 Lemma a_rangeF: is_true (0 <= FT2R a_hat <= n%:R).
 Proof.
@@ -491,44 +555,6 @@ Proof.
 Qed.
 
 
-Lemma Zfloor_BFLOOR: forall x: ftype Tdouble,
-  Binary.is_finite x ->
-  Raux.Zfloor (FT2R x) = Binary.Btrunc _ _ (BFLOOR x).
-Proof.
-intros.
-unfold BFLOOR. rewrite H.
-unfold Binary.Btrunc.
-rewrite Binary.B2BSN_BSN2B.
-apply eq_IZR.
-rewrite (BinarySingleNaN.Btrunc_correct (fprec Tdouble) (femax Tdouble) (fprec_lt_femax Tdouble)).
-destruct (BinarySingleNaN.Bnearbyint_correct _ _ (fprec_lt_femax Tdouble) BinarySingleNaN.mode_DN
-                 (Binary.B2BSN _ _  x)) as [? [? ?]].
-rewrite H0.
-rewrite Generic_fmt.round_generic.
-apply Generic_fmt.generic_format_round.
-apply FIX.FIX_exp_valid.
-apply Generic_fmt.valid_rnd_DN.
-rewrite FIX.round_FIX_IZR.
-f_equal. simpl.
-rewrite Binary.B2R_B2BSN.
-reflexivity.
-Qed.
-
-Lemma ibound_nonneg: 0 <= ibound.
-Admitted.
-
-Lemma roundoff_error1: 
- forall (lo hi x u v: ftype Tdouble),
-  Binary.is_finite lo /\ 0 <= FT2R lo <= IZR max_Nfr ->
-  Binary.is_finite hi /\ 0 <= FT2R hi <= IZR (max_Nfr+1) ->
-  Binary.is_finite x /\  0 <= FT2R x <= IZR max_Nfr ->
-  Binary.is_finite u /\ Rabs (FT2R u) < IZR max_f ->
-  Binary.is_finite v /\ Rabs (FT2R v) < IZR max_f ->
-(Rabs
-   (FT2R ((hi - x) * u + (x - lo) * v)%F64 -
-    ((FT2R hi - FT2R x) * FT2R u + (FT2R x - FT2R lo) * FT2R v)%R) <=
- ibound)%R.
-Admitted.
 
 Lemma interpolate_accuracy: 
  (Rabs (FT2R (Fmodel.interpolate Hfr'' Hn'' f k) - Rmodel.interpolate Hfr' (FT2R \o f) k)
@@ -634,7 +660,7 @@ assert (0 <= FT2R x <= IZR (max_Nfr)). {
  rewrite sub_diag mul0r addr0. rewrite plus_IZR. change (Rplus ?A ?B) with (A+B).
   rewrite addrC addrA (addrC (- _)) sub_diag add0r mul1r.
   change (Rminus ?A ?B) with (A - B). rewrite sub_diag Rabs_R0.
- apply /RleP. apply ibound_nonneg.
+ apply ibound_nonneg.
 -
 eapply Rle_trans.
 rewrite RabsE.
