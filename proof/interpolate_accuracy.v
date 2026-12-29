@@ -1,5 +1,6 @@
 Require Import VST.floyd.functional_base.
 From vcfloat Require Import FPStdCompCert FPStdLib.
+From vcfloat Require VCFloat.
 From VSTlib Require spec_math.
 From mathcomp Require Import boot algebra all_classical all_analysis order reals.  
 Import numFieldNormedType.Exports.
@@ -341,8 +342,7 @@ Variable b: R.
 Variable Hbound: array_diffbound (FT2R \o f) b.
 Variable k: 'I_Nfr.+1.
 
-Definition ibound1 : R. Admitted.
-Definition ibound2 : R. Admitted.
+Definition ibound : R := @FT2R Tdouble (1e-5)%F64.
 
 Lemma Hfr': is_true (leq 1 Nfr).
 Proof. lia. Qed.
@@ -353,29 +353,142 @@ Definition a : R := (nat_of_ord k)%:R / Nfr%:R * n%:R.
 
 Definition a_err :R. Admitted.
 
-Lemma a_hat_finite: Binary.is_finite a_hat.
-Admitted.
-
-Lemma a_accuracy: (Rabs (FT2R a_hat - a) <= a_err)%R.
-Admitted.
-
-Lemma a_rangeF: is_true (0 <= FT2R a_hat <= n%:R).
-Admitted.
-
-Lemma a_rangeR: is_true (0 <= a <= n%:R).
-Admitted.
-
-Lemma b_ge0: (0 <= b).
-Proof.
- move :(Hbound (Ordinal Hn0)). set u := _ - _. clearbody u. move :(normr_ge0 u). lra.
-Qed.
-
 
 Lemma Hfr'': (1 < Z.of_nat Nfr.+1 <= Int.max_signed)%Z.
 Proof. unfold max_Nfr in *. rep_lia. Qed.
 
 Lemma Hn'': (Z.of_nat n.+1 < Int.max_signed)%Z.
 Proof. unfold max_Nfr in *. rep_lia. Qed.
+
+
+Lemma a_hat_finite: Binary.is_finite a_hat.
+Proof.
+destruct (@interpolate_range Nfr n Hfr'' ltac:(pose proof Hn''; lia) k).
+apply H.
+Qed.
+
+Section VCFLOAT.
+Import AST Automate Reify Interval.Tactic FPCore.
+
+Definition _lo : ident := 1%positive.  (* Variable name for position *)
+Definition _hi : ident := 2%positive.
+Definition _x: ident := 3%positive.
+Definition _u: ident := 4%positive.
+Definition _v: ident := 5%positive.
+
+Import ListNotations.
+Definition formula1_bmap : boundsmap :=
+ ltac:(let z := compute_PTree (boundsmap_of_list [ 
+               Build_varinfo Tdouble _lo 0 (IZR max_Nfr); 
+               Build_varinfo Tdouble _hi 0 (IZR (max_Nfr+1));
+               Build_varinfo Tdouble _x 0 (IZR max_Nfr);
+               Build_varinfo Tdouble _u 0 (IZR max_f);
+               Build_varinfo Tdouble _v 0 (IZR max_f)
+        ]) in exact z).
+
+Definition formula1 lo hi x u v : ftype Tdouble := ((hi-x)*u + (x-lo)*v)%F64.
+
+Definition formula1_reified := ltac:(let e' :=
+  HO_reify_float_expr constr:([_lo;_hi;_x;_u;_v]) formula1 in exact e').
+
+
+Derive ibound' 
+ in  (forall vmap,  prove_roundoff_bound formula1_bmap vmap formula1_reified ibound')
+ as formula1_accuracy'.
+Proof.
+intros.
+prove_roundoff_bound.
+-
+ prove_rndval;  interval. 
+-
+prove_roundoff_bound2.
+match goal with |- (Rabs ?a <= _)%R => field_simplify a end.
+match goal with |- (Rabs ?a <= _)%R => interval_intro (Rabs a) end.
+unfold ibound'; apply H.
+Qed.
+
+(*
+
+Definition testfun_vmap_list (x : ftype Tdouble) :=
+   [(_x, existT ftype _ x)].
+
+Definition testfun_vmap (x : ftype Tdouble) : valmap :=
+ ltac:(make_valmap_of_list (testfun_vmap_list x)).
+
+
+Lemma testfun_function_accuracy: function_accuracy testfun_r testfun_f testfun_f_acc.
+Proof.
+intros x [H H0].
+assert (boundsmap_denote testfun_bmap (testfun_vmap x)). {
+  apply boundsmap_denote_i; simpl; auto.
+  eexists; split; [ | split ; [ | split]]; try reflexivity; auto.
+}
+destruct (testfun_function_accuracy' (testfun_vmap x) H1).
+split; auto.
+set (a := _ - _); set (b := _ - _) in H3; replace a with b; auto.
+subst a b.
+f_equal.
+simpl.
+change (env_ _ _ _ _) with x.
+unfold testfun_r.
+f_equal.
+f_equal.
+unfold Defs.F2R; simpl.
+Lra.lra.
+unfold Defs.F2R; simpl.
+f_equal.
+Lra.lra.
+Qed.
+*)
+
+End VCFLOAT.
+
+
+Lemma a_accuracy: (Rabs (FT2R a_hat - a) <= a_err)%R.
+Admitted.
+
+
+Lemma a_rangeF: is_true (0 <= FT2R a_hat <= n%:R).
+Proof.
+destruct (@interpolate_range Nfr n Hfr'' ltac:(pose proof Hn''; lia) k).
+fold a_hat in H0.
+destruct H0.
+red; rewrite andb_true_iff; split; apply /RleP.
+change 0 with (FT2R (Zconst Tdouble 0)); unfold FT2R; rewrite -BCMP_Rle; auto.
+rewrite -INRE INR_IZR_INZ.
+rewrite -(FT2R_Zconst Tdouble).
+simpl. unfold max_Nfr in Hn; lia.
+unfold FT2R; rewrite -BCMP_Rle; auto.
+apply is_finite_Zconst.
+simpl. unfold max_Nfr in Hn; rep_lia.
+Qed.
+
+Lemma a_rangeR: is_true (0 <= a <= n%:R).
+Proof.
+unfold a.
+pose proof (ltn_ord k).
+change (Rdiv ?A ?B) with (A / B).
+change (Rmult ?A ?B) with (A*B).
+set d := (_ / _).
+assert (d <= 1). {
+subst d.
+replace (Nfr%:R) with ((k%:R + (Nfr%:R-k%:R)):R) by Lra.lra.
+apply divDl_le1.
+apply ler0n.
+change (@Rminus ?A ?B) with (A - B). 
+rewrite -natrB. lia.
+apply ler0n.
+}
+assert (0 <= d).  apply divr_ge0; apply ler0n.
+red. rewrite andb_true_iff; split.
+apply mulr_ge0. apply H1. apply ler0n.
+apply ler_piMl; auto.
+Qed.
+
+Lemma b_ge0: (0 <= b).
+Proof.
+ move :(Hbound (Ordinal Hn0)). set u := _ - _. clearbody u. move :(normr_ge0 u). lra.
+Qed.
 
 
 Lemma Zfloor_BFLOOR: forall x: ftype Tdouble,
@@ -401,23 +514,25 @@ rewrite Binary.B2R_B2BSN.
 reflexivity.
 Qed.
 
+Lemma ibound_nonneg: 0 <= ibound.
+Admitted.
+
 Lemma roundoff_error1: 
  forall (lo hi x u v: ftype Tdouble),
   Binary.is_finite lo /\ 0 <= FT2R lo <= IZR max_Nfr ->
-  Binary.is_finite hi /\ 0 <= FT2R hi <= IZR max_Nfr ->
+  Binary.is_finite hi /\ 0 <= FT2R hi <= IZR (max_Nfr+1) ->
   Binary.is_finite x /\  0 <= FT2R x <= IZR max_Nfr ->
   Binary.is_finite u /\ Rabs (FT2R u) < IZR max_f ->
   Binary.is_finite v /\ Rabs (FT2R v) < IZR max_f ->
 (Rabs
    (FT2R ((hi - x) * u + (x - lo) * v)%F64 -
     ((FT2R hi - FT2R x) * FT2R u + (FT2R x - FT2R lo) * FT2R v)%R) <=
- ibound1)%R.
+ ibound)%R.
 Admitted.
-
 
 Lemma interpolate_accuracy: 
  (Rabs (FT2R (Fmodel.interpolate Hfr'' Hn'' f k) - Rmodel.interpolate Hfr' (FT2R \o f) k)
-     <= ibound1 + b * a_err)%R.
+     <= ibound + b * a_err)%R.
 Proof.
 unfold Fmodel.interpolate, interpolate.
 fold a_hat.
@@ -446,14 +561,14 @@ assert (0 <= a')%Z. {
 rewrite ?Z2Nat.id; try lia.
 case Ha: (leq (S (Z.to_nat (Z.add a' 1))) (S n)).
 +
-rewrite -(FT2R_Zconst Tdouble (a'+1)). pose Hn''; simpl; rep_lia.
-rewrite -(FT2R_Zconst Tdouble a'). pose Hn''; simpl; rep_lia.
+rewrite -(FT2R_Zconst Tdouble (a'+1)). pose proof Hn''; simpl; rep_lia.
+rewrite -(FT2R_Zconst Tdouble a'). pose proof Hn''; simpl; rep_lia.
 set lo := Zconst Tdouble a'.
 set hi := Zconst Tdouble (a'+1).
 set x := a_hat.
 set u := f i.
 set v := f i1.
-assert (0 <= FT2R hi <= IZR (max_Nfr)). {
+assert (0 <= FT2R hi <= IZR (max_Nfr + 1)). {
   unfold hi. clearbody a'. clear - H Ha Hn. unfold max_Nfr in *.
  rewrite FT2R_Zconst. simpl; lia. 
  red. rewrite andb_true_iff. split; apply /RleP; apply IZR_le; lia.
@@ -481,7 +596,45 @@ assert (0 <= FT2R x <= IZR (max_Nfr)). {
  assert (Binary.is_finite x) by apply a_hat_finite.
  apply roundoff_error1; auto.
 +
-admit.
+ pose proof a_rangeF.
+ pose proof a_hat_finite.
+   assert (Ha': a' = Raux.Zfloor (FT2R a_hat)).
+   symmetry; apply Zfloor_BFLOOR; auto. 
+ assert ((0 <= a_hat)%F64 /\ (a_hat <= Zconst Tdouble (Z.of_nat (Z.to_nat max_Nfr)))%F64). {
+   rewrite Z2Nat.id. intro Hx; inv Hx.
+   red in H0; rewrite andb_true_iff in H0; destruct H0.
+   change (is_true (FT2R (Zconst Tdouble 0) <= FT2R a_hat)) in H0.
+   rewrite /FT2R  in H0. move :H0 => /RleP H0. rewrite -BCMP_Rle in H0; auto.
+  split. auto. rewrite -INRE in H2. rewrite INR_IZR_INZ in H2. rewrite -(FT2R_Zconst Tdouble) in H2.
+   simpl; unfold max_Nfr in Hn; rep_lia. change (?A = true) with (is_true A) in H2.
+  rewrite /FT2R in H2. move :H2 => /RleP H2.
+  rewrite BCMP_Rle; auto.
+   eapply Rle_trans; try apply H2.
+  fold (@FT2R Tdouble).
+  rewrite ?FT2R_Zconst; simpl; auto; unfold max_Nfr in Hn|-*; try rep_lia.
+  apply IZR_le. lia.
+ }
+ assert (leq (Z.to_nat a') n). {
+   rewrite Ha'. 
+    clear - H0. rewrite -INRE INR_IZR_INZ in H0.
+    assert (IZR (Raux.Zfloor (FT2R a_hat)) <= IZR (Z.of_nat n)).
+     apply /RleP. transitivity (FT2R a_hat). apply Zfloor_lb. 
+     apply /RleP. red in H0; rewrite andb_true_iff in H0; destruct H0; auto.
+     move :H => /RleP H. apply le_IZR in H. lia.
+}
+ assert (a' = Z.of_nat n). lia.
+ assert (FT2R a_hat = IZR a'). {
+    assert (H5: FT2R a_hat <= IZR a' /\ IZR a' <= FT2R a_hat); 
+       [ | clear - H5; destruct H5; move :H => /RleP H; move :H0 => /RleP H0; Lra.lra].
+ split. rewrite H4. clear - H0. rewrite -INRE INR_IZR_INZ in H0.
+  red in H0; rewrite andb_true_iff in H0. apply H0.
+  rewrite Ha'. apply /RleP. apply Zfloor_lb.
+  }
+ rewrite H5.
+ rewrite sub_diag mul0r addr0. rewrite plus_IZR. change (Rplus ?A ?B) with (A+B).
+  rewrite addrC addrA (addrC (- _)) sub_diag add0r mul1r.
+  change (Rminus ?A ?B) with (A - B). rewrite sub_diag Rabs_R0.
+ apply /RleP. apply ibound_nonneg.
 -
 eapply Rle_trans.
 rewrite RabsE.
@@ -492,7 +645,7 @@ apply a_rangeR.
 change mul with Rmult.
 apply Rmult_le_compat_l. apply /RleP. apply b_ge0.
 rewrite -RabsE. apply a_accuracy.
-Admitted.
+Qed.
 
 End S.
 
