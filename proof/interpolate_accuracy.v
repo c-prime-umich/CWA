@@ -554,8 +554,6 @@ Proof.
  move :(Hbound (Ordinal Hn0)). set u := _ - _. clearbody u. move :(normr_ge0 u). lra.
 Qed.
 
-
-
 Lemma interpolate_accuracy: 
  (Rabs (FT2R (Fmodel.interpolate Hfr'' Hn'' f k) - Rmodel.interpolate Hfr' (FT2R \o f) k)
      <= ibound + b * a_err)%R.
@@ -567,7 +565,7 @@ apply RAux.Rabs_triang2 with (interpolate_array (FT2R \o f) (FT2R a_hat)).
 -
 unfold Fmodel.interpolate_array.
 unfold interpolate_array.
-rewrite Zfloor_BFLOOR.
+rewrite (_: Raux.Zfloor = Zfloor) // Zfloor_BFLOOR.
 apply a_hat_finite.
 set a' := Binary.Btrunc _ _ _.
 unfold ssrfun.comp.

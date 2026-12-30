@@ -15,16 +15,11 @@ Unset Strict Implicit.
 Unset Printing Implicit Defensive.
 Set Bullet Behavior "Strict Subproofs".
 
-Definition never_nan t:   sig (fun x : ftype t => eq (Binary.is_nan (fprec t) (femax t) x) true)
- := FPCore.any_nan (fprec t) (femax t) (fprec_gt_one t).
+(* We have an axiom here because we don't presume to know what NaN payload
+  the hardware will supply for the floor function. *)
+Axiom nearbyint_nan : forall prec emax, (Binary.binary_float prec emax -> {x : Binary.binary_float prec emax | Binary.is_nan prec emax x = true}).
 
-Definition BFLOOR [t] (x : Binary.binary_float (fprec t) (femax t)) : Binary.binary_float (fprec t) (femax t)
- (* remark: if x is finite, then Bnearbyint is never a nan, so never_nan will never be used *)
-  := if Binary.is_finite x 
-   then Binary.BSN2B _ _ (never_nan t)
-  (@BinarySingleNaN.Bnearbyint (fprec t) (femax t) (fprec_lt_femax t) BinarySingleNaN.mode_DN 
-   (Binary.B2BSN _ _ x))
-  else x.
+Definition BFLOOR [t] := Binary.Bnearbyint _ _ (fprec_lt_femax t) (nearbyint_nan _ _) BinarySingleNaN.mode_DN .
 
 Lemma BCMP_eq: forall op b [t: type] (x y: ftype t),
     Binary.is_finite x = true ->
@@ -358,8 +353,7 @@ intros x y H1.
 destruct (Binary.is_finite x) eqn:H, (Binary.is_finite y) eqn:H0.
 -
 rewrite (BCMP_Rle _ _ H H0) in H1.
-unfold BFLOOR, BCMP, extend_comp in *.
-rewrite H H0.
+unfold BFLOOR, Binary.Bnearbyint, BCMP, extend_comp in *.
 pose proof (BinarySingleNaN.Bnearbyint_correct _ _ (fprec_lt_femax Tdouble) BinarySingleNaN.mode_DN).
 destruct (H2 (Binary.B2BSN (fprec Tdouble) (femax Tdouble) x)) as [? [? _]].
 destruct (H2 (Binary.B2BSN (fprec Tdouble) (femax Tdouble) y)) as [? [? _]].
@@ -391,7 +385,7 @@ apply Generic_fmt.generic_format_round.
 apply FIX.FIX_exp_valid.
 apply Generic_fmt.valid_rnd_DN.
 -
-unfold BFLOOR; rewrite H H0.
+unfold BFLOOR, Binary.Bnearbyint.
 destruct y; try discriminate; simpl.
 pose proof (BinarySingleNaN.Bnearbyint_correct _ _ (fprec_lt_femax Tdouble) BinarySingleNaN.mode_DN).
 destruct (H2 (Binary.B2BSN (fprec Tdouble) (femax Tdouble) x)) as [? [? _]].
@@ -402,7 +396,7 @@ destruct x'; try destruct s; try discriminate; simpl; try reflexivity;
 try solve [destruct x; try destruct s; try discriminate; inv H1].
 destruct x; try destruct s; discriminate.
 -
-unfold BFLOOR; rewrite H H0.
+unfold BFLOOR, Binary.Bnearbyint.
 destruct x; try discriminate; simpl.
 pose proof (BinarySingleNaN.Bnearbyint_correct _ _ (fprec_lt_femax Tdouble) BinarySingleNaN.mode_DN).
 destruct (H2 (Binary.B2BSN (fprec Tdouble) (femax Tdouble) y)) as [? [? _]].
@@ -437,8 +431,7 @@ Lemma BFLOOR_le: forall [t] (x: ftype t),
        is_true (Binary.is_finite x) -> is_true (BCMP Gt false (BFLOOR x) x).
 Proof.
 intros.
-unfold BFLOOR.
-rewrite H.
+unfold BFLOOR, Binary.Bnearbyint.
 pose proof BinarySingleNaN.Bnearbyint_correct _ _ (fprec_lt_femax t) BinarySingleNaN.mode_DN
    (Binary.B2BSN (fprec t) (femax t) x).
 destruct H0 as [? [? _]].
@@ -463,8 +456,7 @@ Lemma BFLOOR_le': forall [t] (i: Z) (x: ftype t),
 Proof.
 intros * H REPi Hi.
 assert (FINi: is_true (Binary.is_finite (Zconst t i))) by (apply BofZ_exact; auto).
-unfold BFLOOR.
-rewrite H.
+unfold BFLOOR, Binary.Bnearbyint.
 unfold BCMP.
 unfold extend_comp.
 unfold Binary.Bcompare.
@@ -507,8 +499,7 @@ Qed.
 Lemma BFLOOR_finite: forall [t] (x: ftype t), is_true (Binary.is_finite x) -> is_true (Binary.is_finite (BFLOOR x)).
 Proof.
 intros.
-unfold BFLOOR.
-rewrite H.
+unfold BFLOOR, Binary.Bnearbyint.
 rewrite Binary.is_finite_BSN2B.
 decompose [and] ( BinarySingleNaN.Bnearbyint_correct _ _ (fprec_lt_femax t)
      BinarySingleNaN.mode_DN
@@ -1245,13 +1236,12 @@ intros.
     clear - Ht; rep_lia.    
 Qed.
 
-
 Lemma Zfloor_BFLOOR: forall x: ftype Tdouble,
   Binary.is_finite x ->
-  Raux.Zfloor (FT2R x) = Binary.Btrunc _ _ (BFLOOR x).
+  Zfloor (FT2R x) = Binary.Btrunc _ _ (BFLOOR x).
 Proof.
 intros.
-unfold BFLOOR. rewrite H.
+unfold BFLOOR.
 unfold Binary.Btrunc.
 rewrite Binary.B2BSN_BSN2B.
 apply eq_IZR.
