@@ -22,6 +22,105 @@ Unset Strict Implicit.
 Unset Printing Implicit Defensive.
 Set Bullet Behavior "Strict Subproofs".
 
+Section REALS.
+Import Reals.
+
+Lemma interpolate_range: forall [Nfr Nbg: nat]
+    (H0: 1 < Z.of_nat (S Nfr) <= Int.max_signed)
+    (H1: Z.of_nat (S Nbg) <= Int.max_signed)
+   (k: 'I_Nfr.+1),
+  let j := BMULT (BDIV (Zconst Tdouble (Z.of_nat k)) (Zconst Tdouble (Z.of_nat Nfr))) (Zconst Tdouble (Z.of_nat Nbg)) in
+  Binary.is_finite j = true /\   (0 <= j <= Zconst Tdouble (Z.of_nat Nbg))%F64.
+Proof.
+intros * [H2 ?] ? ?.
+unfold Zconst.
+rewrite (proof_irr (Pos2Z.is_pos (fprecp Tdouble)) (fprec_lt_femax Tdouble)).
+unfold BMULT, BDIV, BINOP.
+set (nan := FPCore.div_nan _ _ _); clearbody nan.
+set (nan' := FPCore.mult_nan _ _ _); clearbody nan'.
+set (k' := BofZ _ _ _ _ (Z.of_nat k)).
+set (Nfr' := BofZ _ _ _ _ (Z.of_nat Nfr)).
+set (Nbg' := BofZ _ _ _ _ _).
+set (prec := fprec Tdouble) in *.
+set (emax := femax Tdouble) in *.
+set (F1 := fprec_gt_0 Tdouble) in *.
+set (F2 := fprec_lt_femax Tdouble) in *.
+destruct (BofZ_exact prec emax F1 F2 (Z.of_nat Nfr)) as [EQfr [FINfr SIGNfr]];
+  [ simpl; unfold Z.pow_pos; simpl; rep_lia | ].
+destruct (BofZ_exact prec emax F1 F2 (Z.of_nat k)) as [EQk [FINk SIGNk]];
+  [pose proof ltn_ord k; simpl; unfold Z.pow_pos; simpl; rep_lia | ].
+destruct (BofZ_exact prec emax F1 F2 (Z.of_nat Nbg)) as [EQbg [FINbg SIGNbg]];
+  [simpl; unfold Z.pow_pos; simpl; rep_lia | ].
+change (BofZ _ _ _ _ (Z.of_nat k)) with k' in EQk, FINk, SIGNk.
+change (BofZ _ _ _ _ (Z.of_nat Nfr)) with Nfr' in EQfr, FINfr, SIGNfr.
+change (BofZ _ _ _ _ (Z.of_nat Nbg)) with Nbg' in EQbg, FINbg, SIGNbg.
+set (y := Binary.Bmult _ _ _ _ _ _ _ _).
+assert (Binary.is_finite y = true /\ (0 <= Binary.B2R _ _ y <=Binary.B2R _ _ Nbg')%R).
+2: destruct H0 as [? [? ?]]; split3; auto; rewrite BCMP_Rle_bool; auto; apply Rle_bool_true; auto.
+rewrite EQbg.
+pose proof Binary.Bdiv_correct prec emax F1 F2 nan BinarySingleNaN.mode_NE k' Nfr'.
+spec H0; [ clear H0 y; rewrite EQfr; intro Hx; apply RIneq.eq_IZR in Hx; lia | ].
+rewrite EQk EQfr in H0.
+set (d := Rdiv _ _) in H0.
+assert (Hd: (0 <= d <= 1)%R). {
+ clear - H2. subst d. pose proof ltn_ord k.
+ split.
+ apply Stdlib.Rdiv_pos_compat.
+ apply RIneq.IZR_le. lia.
+ apply RIneq.IZR_lt. lia.
+ apply Generic_proof.Rdiv_ge_mult_pos. apply RIneq.IZR_lt; lia.
+ rewrite RIneq.Rmult_1_r.
+ apply RIneq.IZR_le. lia.
+}
+rewrite Rlt_bool_true in H0.
+eapply Rle_lt_trans.
+apply (Rabs_round_range _ (- 2 ^ fprec Tdouble) (2 ^ fprec Tdouble) d);
+  [reflexivity | apply Rabs_le; simpl; Lra.lra].
+simpl; Lra.lra.
+assert (H3: (0 <= Generic_fmt.round Zaux.radix2 (SpecFloat.fexp prec emax) (BinarySingleNaN.round_mode BinarySingleNaN.mode_NE) d <= 1)%R). {
+ clearbody d; clear - Hd.
+ change 1%R with (IZR (Z.of_nat 1)).
+ apply round_between_ints; auto; simpl; rep_lia. 
+}
+destruct H0 as [EQd [FINd SIGNd]].
+pose proof Binary.Bmult_correct prec emax F1 F2 nan' BinarySingleNaN.mode_NE 
+    (Binary.Bdiv prec emax F1 F2 nan BinarySingleNaN.mode_NE k' Nfr') Nbg'.
+rewrite EQd in H0.
+set (d' := Generic_fmt.round _ _ _ d) in H0,H3|-*.
+assert (Hd'': (0 <= d' * IZR (Z.of_nat Nbg) <= IZR (Z.of_nat Nbg))%R). {
+  clear - H3. split.  
+  apply RIneq.Rmult_le_pos; try Lra.lra. 
+ apply RIneq.IZR_le. lia.
+ rewrite -{2}(Raxioms.Rmult_1_l (IZR _)).
+ apply RIneq.Rmult_le_compat_r; try Lra.lra.
+ apply RIneq.IZR_le. lia.
+}
+rewrite EQbg in H0.
+set (d'' := (d' * _)%R) in Hd'', H0|-*.
+rewrite Rlt_bool_true in H0.
+   { clearbody d''; clear - Hd'' H1 .
+     eapply Rle_lt_trans.
+     apply (Rabs_round_range _ (- 2 ^ fprec Tdouble) (2 ^ fprec Tdouble)  d'').
+     reflexivity.
+     rewrite -IZR_Zpower. intro Hx; inv Hx. unfold Zaux.radix_val, Zaux.radix2.
+     apply Rabs_le. simpl. assert (IZR (Z.of_nat Nbg) <= IZR (Z.pow_pos 2 53))%R.
+     apply IZR_le. rep_lia.  Lra.lra.
+     apply bpow_lt. reflexivity. }
+destruct H0 as [EQy [FINy SIGNy]].
+change (Binary.Bmult _ _ _ _ _ _ _ _) with y in EQy, FINy, SIGNy.
+rewrite FINd FINk FINbg /= in FINy.
+split; auto.
+rewrite {}EQy.
+clearbody d'. clear EQd Hd d.
+clearbody d''.
+clear - Hd'' H1.
+apply round_between_ints; try rep_lia; auto.
+reflexivity.
+simpl. rep_lia.
+Qed.
+
+End REALS.
+
 Lemma interpolate_array_aux (n: nat) (j: Z): 
    is_true (leq (S (minn (Z.to_nat j) n)) (n.+1)).
 Proof. lia. Qed.
@@ -112,7 +211,7 @@ apply Binary.B2R_inj in H1.
 }
 subst a.
 assert (b = Z.of_nat n). {
- subst b. rewrite BFLOOR_Zconst; auto. rewrite Btrunc_Zconst; auto.
+ subst b. rewrite BFLOOR_Zconst; auto. simpl; rep_lia. rewrite Btrunc_Zconst; auto. simpl; rep_lia.
 }
 clearbody b. subst b.
 rewrite BMINUS_diag; auto.
@@ -136,6 +235,7 @@ apply interpolate_array_eq_aux; apply FINf.
 rewrite FT2R_Zconst; auto.
 simpl; lia.
 Qed.
+
 
 Lemma interpolate_aux : forall [n Nfr : nat]
   (Hfr : 1 < Z.of_nat Nfr.+1 <= Int.max_signed)

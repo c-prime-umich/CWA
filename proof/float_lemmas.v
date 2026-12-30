@@ -15,15 +15,14 @@ Unset Strict Implicit.
 Unset Printing Implicit Defensive.
 Set Bullet Behavior "Strict Subproofs".
 
+Definition never_nan t:   sig (fun x : ftype t => eq (Binary.is_nan (fprec t) (femax t) x) true)
+ := FPCore.any_nan (fprec t) (femax t) (fprec_gt_one t).
 
-Definition never_nan:   sig (fun x : float => eq (Binary.is_nan (fprec Tdouble) (femax Tdouble) x) true)
- := FPCore.any_nan (fprec Tdouble) (femax Tdouble) (fprec_lt_femax Tdouble).
-
-Definition BFLOOR (x : Binary.binary_float (fprec Tdouble) (femax Tdouble)) : Binary.binary_float (fprec Tdouble) (femax Tdouble)
+Definition BFLOOR [t] (x : Binary.binary_float (fprec t) (femax t)) : Binary.binary_float (fprec t) (femax t)
  (* remark: if x is finite, then Bnearbyint is never a nan, so never_nan will never be used *)
   := if Binary.is_finite x 
-   then Binary.BSN2B _ _ never_nan
-  (@BinarySingleNaN.Bnearbyint (fprec Tdouble) (femax Tdouble) (fprec_lt_femax Tdouble)  BinarySingleNaN.mode_DN 
+   then Binary.BSN2B _ _ (never_nan t)
+  (@BinarySingleNaN.Bnearbyint (fprec t) (femax t) (fprec_lt_femax t) BinarySingleNaN.mode_DN 
    (Binary.B2BSN _ _ x))
   else x.
 
@@ -163,7 +162,6 @@ rewrite H3 in H0.
 destruct (Rlt_bool_spec (Binary.B2R (fprec Tdouble) (femax Tdouble) x) (Rdefinitions.IZR hi)); try discriminate.
 destruct (Rle_bool_spec (Rdefinitions.IZR 0) (Binary.B2R (fprec Tdouble) (femax Tdouble) x)); try discriminate.
 split.
-(*forget (Binary.B2R _ _ x) as y.*)
 apply Ztrunc_le in H10.
 rewrite Ztrunc_IZR in H10.
 apply RIneq.IZR_le in H10; auto.
@@ -206,77 +204,92 @@ Qed.
 Section RDEF.
 Import Rdefinitions.
 
-Lemma round_between_nats: forall (t: type) (lo hi: Z) x
+Lemma round_ge_int: forall (t: type) (lo: Z) (x: R)
    (H': 3 - fprec t < femax t)
-   (Hlo: ( - (2 ^ fprec t) <= lo <= 0 )%Z)
-   (Hhi: (0 <= hi <= 2 ^ fprec t)%Z),
-  ((IZR lo <= x <= IZR hi)%R ->
-  (IZR lo <= Generic_fmt.round Zaux.radix2 (SpecFloat.fexp (fprec t) (femax t)) (BinarySingleNaN.round_mode BinarySingleNaN.mode_NE) x <= IZR hi)%R).
+   (Hlo: ( - (2 ^ fprec t) <= lo <= 2 ^ fprec t )%Z),
+   (IZR lo <= x)%R ->
+  (IZR lo <= Generic_fmt.round Zaux.radix2 (SpecFloat.fexp (fprec t) (femax t)) (BinarySingleNaN.round_mode BinarySingleNaN.mode_NE) x)%R.
 Proof.
 intros.
 assert (H8:= fprec_gt_0 t). red in H8.
 assert (H9:= fprec_lt_femax t).
+destruct (Z_lt_le_dec lo 0) as [Nlo | Plo].
+- (* lo < 0 *)
 pose proof Generic_fmt.round_le Zaux.radix2 (SpecFloat.fexp (fprec t) (femax t)) 
   (Generic_fmt.Zrnd_opp (BinarySingleNaN.round_mode BinarySingleNaN.mode_NE))
   (-x)%R (-(IZR lo))%R ltac:(Lra.lra).
-pose proof Generic_fmt.round_le Zaux.radix2 (SpecFloat.fexp (fprec t) (femax t)) 
-  (BinarySingleNaN.round_mode BinarySingleNaN.mode_NE)
-    x (IZR hi) ltac:(Lra.lra).
 rewrite Generic_fmt.round_opp in H0.
 replace (Generic_fmt.Zrnd_opp (Generic_fmt.Zrnd_opp (BinarySingleNaN.round_mode BinarySingleNaN.mode_NE)))
   with  (BinarySingleNaN.round_mode BinarySingleNaN.mode_NE) in H0.
 2:{ unfold Generic_fmt.Zrnd_opp. extensionality z. simpl. rewrite Z.opp_involutive Ropp_involutive //. }
-pose proof Generic_fmt.round_le Zaux.radix2 (SpecFloat.fexp (fprec t) (femax t)) (BinarySingleNaN.round_mode BinarySingleNaN.mode_NE) .
-split.
--
-clear H1. rename H0 into H1.
-pose proof  (BofZ_correct (fprec t) (femax t) (fprec_gt_0 t) (fprec_lt_femax t) (2 ^ fprec t)).
-rewrite Rlt_bool_true in H0.
-+
-clear H H1 x.
-rewrite Generic_fmt.round_generic.
-*
-apply (Lang_expr.generic_format_fexp_IZR (2^ fprec t) (fprec t) (femax t)); try apply erefl; auto.
-rep_lia.
-*
-rewrite Rbasic_fun.Rabs_pos_eq.
-apply RIneq.IZR_le; clear; lia.
-rewrite -IZR_Zpower. lia.
-apply RIneq.IZR_lt. unfold Zaux.radix_val. unfold Zaux.radix2.
-assert (2 ^ fprec t < 2 ^ femax t); try lia.
-apply Z.pow_lt_mono_r; try lia.
-+
-set u := Generic_fmt.round _ _ _ _ in H1|-*.
-rewrite Generic_fmt.round_generic in H1.
-apply Generic_fmt.generic_format_opp.
+rewrite Generic_fmt.round_opp in H0.
+replace (Generic_fmt.Zrnd_opp (Generic_fmt.Zrnd_opp (BinarySingleNaN.round_mode BinarySingleNaN.mode_NE)))
+  with  (BinarySingleNaN.round_mode BinarySingleNaN.mode_NE) in H0.
+2: extensionality i; rewrite /Generic_fmt.Zrnd_opp Ropp_involutive Z.opp_involutive //.
+apply Ropp_le_cancel in H0.
+set y := Generic_fmt.round _ _ _ x in H0|-*. clearbody y.
+rewrite Generic_fmt.round_generic in H0; auto.
 apply (Lang_expr.generic_format_fexp_IZR lo (fprec t) (femax t)); try apply erefl; auto.
 rep_lia.
-Lra.lra.
--
-clear H0.
-pose proof  (BofZ_correct (fprec t) (femax t) (fprec_gt_0 t) (fprec_lt_femax t) (2 ^ fprec t)).
-rewrite Rlt_bool_true in H0.
-+
-clear H H1 x.
-rewrite Generic_fmt.round_generic.
-*
-apply (Lang_expr.generic_format_fexp_IZR (2^fprec t) (fprec t) (femax t)); try apply erefl; auto.
+- (* 0 <= lo *)
+pose proof Generic_fmt.round_le Zaux.radix2 (SpecFloat.fexp (fprec t) (femax t)) 
+  (BinarySingleNaN.round_mode BinarySingleNaN.mode_NE)
+    (IZR lo) x ltac:(Lra.lra).
+set y := Generic_fmt.round _ _ _ x in H0|-*. clearbody y.
+rewrite Generic_fmt.round_generic in H0; auto.
+apply (Lang_expr.generic_format_fexp_IZR lo (fprec t) (femax t)); try apply erefl; auto.
 rep_lia.
-*
-rewrite Rbasic_fun.Rabs_pos_eq.
-apply RIneq.IZR_le; clear; lia.
-rewrite -IZR_Zpower. lia.
-apply RIneq.IZR_lt. unfold Zaux.radix_val. unfold Zaux.radix2.
-assert (2 ^ fprec t < 2 ^ femax t); try lia.
-apply Z.pow_lt_mono_r; try lia.
-+
-set u := Generic_fmt.round _ _ _ _ in H1|-*.
-rewrite Generic_fmt.round_generic in H1.
-apply (Lang_expr.generic_format_fexp_IZR hi (fprec t) (femax t)); try apply erefl; auto.
-rep_lia.
-Lra.lra.
 Qed.
 
+Lemma round_le_int: forall (t: type) (hi: Z) (x: R)
+   (H': 3 - fprec t < femax t)
+   (Hhi: ( - (2 ^ fprec t) <= hi <= 2 ^ fprec t )%Z),
+   (x <= IZR hi)%R ->
+  (Generic_fmt.round Zaux.radix2 (SpecFloat.fexp (fprec t) (femax t)) (BinarySingleNaN.round_mode BinarySingleNaN.mode_NE) x <= IZR hi)%R.
+Proof.
+intros.
+assert (H8:= fprec_gt_0 t). red in H8.
+assert (H9:= fprec_lt_femax t).
+destruct (Z_lt_le_dec hi 0) as [Nlo | Plo].
+- (* hi < 0 *)
+pose proof Generic_fmt.round_le Zaux.radix2 (SpecFloat.fexp (fprec t) (femax t)) 
+  (Generic_fmt.Zrnd_opp (BinarySingleNaN.round_mode BinarySingleNaN.mode_NE))
+  (-(IZR hi))%R  (-x)%R  ltac:(Lra.lra).
+rewrite Generic_fmt.round_opp in H0.
+replace (Generic_fmt.Zrnd_opp (Generic_fmt.Zrnd_opp (BinarySingleNaN.round_mode BinarySingleNaN.mode_NE)))
+  with  (BinarySingleNaN.round_mode BinarySingleNaN.mode_NE) in H0.
+2:{ unfold Generic_fmt.Zrnd_opp. extensionality z. simpl. rewrite Z.opp_involutive Ropp_involutive //. }
+rewrite Generic_fmt.round_opp in H0.
+replace (Generic_fmt.Zrnd_opp (Generic_fmt.Zrnd_opp (BinarySingleNaN.round_mode BinarySingleNaN.mode_NE)))
+  with  (BinarySingleNaN.round_mode BinarySingleNaN.mode_NE) in H0.
+2: extensionality i; rewrite /Generic_fmt.Zrnd_opp Ropp_involutive Z.opp_involutive //.
+apply Ropp_le_cancel in H0.
+set y := Generic_fmt.round _ _ _ x in H0|-*. clearbody y.
+rewrite Generic_fmt.round_generic in H0; auto.
+apply (Lang_expr.generic_format_fexp_IZR hi (fprec t) (femax t)); try apply erefl; auto.
+rep_lia.
+- (* 0 <= hi *)
+pose proof Generic_fmt.round_le Zaux.radix2 (SpecFloat.fexp (fprec t) (femax t)) 
+  (BinarySingleNaN.round_mode BinarySingleNaN.mode_NE)
+    x (IZR hi) ltac:(Lra.lra).
+set y := Generic_fmt.round _ _ _ x in H0|-*. clearbody y.
+rewrite Generic_fmt.round_generic in H0; auto.
+apply (Lang_expr.generic_format_fexp_IZR hi (fprec t) (femax t)); try apply erefl; auto.
+rep_lia.
+Qed.
+
+Lemma round_between_ints: forall (t: type) (lo hi: Z) x
+   (H': 3 - fprec t < femax t)
+   (Hlo: ( - (2 ^ fprec t) <= lo <= hi )%Z)
+   (Hhi: (hi <= 2 ^ fprec t)%Z),
+  ((IZR lo <= x <= IZR hi)%R ->
+  (IZR lo <= Generic_fmt.round Zaux.radix2 (SpecFloat.fexp (fprec t) (femax t)) (BinarySingleNaN.round_mode BinarySingleNaN.mode_NE) x <= IZR hi)%R).
+Proof.
+intros.
+split.
+apply round_ge_int; auto. lia. Lra.lra.
+apply round_le_int; auto. lia. Lra.lra.
+Qed.
 
 Lemma Rabs_round_range: forall t (lo hi: Z) x
    (H': 3 - fprec t < femax t),
@@ -285,7 +298,7 @@ Lemma Rabs_round_range: forall t (lo hi: Z) x
   bpow Zaux.radix2 (fprec t))%R.
 Proof.
 intros.
-pose proof (round_between_nats t (- (2 ^ fprec t)) (2 ^ fprec t) x  H').
+pose proof (round_between_ints t (- (2 ^ fprec t)) (2 ^ fprec t) x  H').
 set (x' := Generic_fmt.round _ _ _ x) in H0|-*. clearbody x'.
 simpl bpow.
 change (Z.pow_pos 2 (fprecp t)) with (2 ^ (fprec t)).
@@ -300,21 +313,23 @@ apply H0; auto; lia.
 Qed.
 
 Lemma Btrunc_Zconst: 
- forall a, 0 <= a <= Int.max_signed ->
-  Binary.Btrunc _ _ (Zconst Tdouble a) = a.
+ forall (t: type) (a: Z), 
+    ( - (2 ^ fprec t) <= a <= 2 ^ fprec t)%Z -> 
+  Binary.Btrunc _ _ (Zconst t a) = a.
 Proof.
 intros.
 apply eq_IZR.
-rewrite (Binary.Btrunc_correct _ _ (fprec_lt_femax Tdouble)).
+rewrite (Binary.Btrunc_correct _ _ (fprec_lt_femax t)).
 unfold Zconst.
-destruct (BofZ_exact _ _ (fprec_gt_0 Tdouble) (fprec_lt_femax Tdouble) a) as [? _].
-simpl; rep_lia.
-replace  (Pos2Z.is_pos (fprecp Tdouble)) with (fprec_gt_0 Tdouble); [ | apply proof_irr].
+destruct (BofZ_exact _ _ (fprec_gt_0 t) (fprec_lt_femax t) a) as [? _]; auto.
+replace  (Pos2Z.is_pos (fprecp t)) with (fprec_gt_0 t); [ | apply proof_irr].
 rewrite H0.
 apply Generic_fmt.round_generic.
 apply Generic_fmt.valid_rnd_ZR.
-destruct a; try rep_lia.
+destruct a.
+-
 apply Generic_fmt.generic_format_0.
+-
 unfold IZR.
 hnf; simpl.
 unfold Defs.F2R; simpl.
@@ -323,14 +338,25 @@ unfold Generic_fmt.scaled_mantissa.
 unfold Generic_fmt.cexp; simpl.
 rewrite Rmult_1_r.
 rewrite (Ztrunc_IZR (Zpos p)). reflexivity.
+-
+unfold IZR.
+hnf; simpl.
+unfold Defs.F2R; simpl.
+rewrite Rmult_1_r.
+unfold Generic_fmt.scaled_mantissa.
+unfold Generic_fmt.cexp; simpl.
+rewrite Rmult_1_r.
+rewrite (Ztrunc_IZR (Zneg p)). reflexivity.
 Qed.
 
 
 Lemma BFLOOR_mono:
- forall x y, Binary.is_finite x -> Binary.is_finite y ->
+ forall x y,
       (x <= y)%F64 -> (BFLOOR x <= BFLOOR y)%F64.
 Proof.
-intros.
+intros x y H1.
+destruct (Binary.is_finite x) eqn:H, (Binary.is_finite y) eqn:H0.
+-
 rewrite (BCMP_Rle _ _ H H0) in H1.
 unfold BFLOOR, BCMP, extend_comp in *.
 rewrite H H0.
@@ -364,6 +390,31 @@ apply (H4 (Generic_fmt.round Zaux.radix2 (FIX.FIX_exp 0) Raux.Zfloor x)).
 apply Generic_fmt.generic_format_round.
 apply FIX.FIX_exp_valid.
 apply Generic_fmt.valid_rnd_DN.
+-
+unfold BFLOOR; rewrite H H0.
+destruct y; try discriminate; simpl.
+pose proof (BinarySingleNaN.Bnearbyint_correct _ _ (fprec_lt_femax Tdouble) BinarySingleNaN.mode_DN).
+destruct (H2 (Binary.B2BSN (fprec Tdouble) (femax Tdouble) x)) as [? [? _]].
+clear H2.
+rewrite Binary.is_finite_B2BSN H in H4.
+set x' := BinarySingleNaN.Bnearbyint _ _ in H4|-*. clearbody x'.
+destruct x'; try destruct s; try discriminate; simpl; try reflexivity;
+try solve [destruct x; try destruct s; try discriminate; inv H1].
+destruct x; try destruct s; discriminate.
+-
+unfold BFLOOR; rewrite H H0.
+destruct x; try discriminate; simpl.
+pose proof (BinarySingleNaN.Bnearbyint_correct _ _ (fprec_lt_femax Tdouble) BinarySingleNaN.mode_DN).
+destruct (H2 (Binary.B2BSN (fprec Tdouble) (femax Tdouble) y)) as [? [? _]].
+clear H2.
+rewrite Binary.is_finite_B2BSN H0 in H4.
+set y' := BinarySingleNaN.Bnearbyint _ _ in H4|-*. clearbody y'.
+destruct y'; try destruct s; try discriminate; simpl; try reflexivity;
+try solve [destruct y; try destruct s; try discriminate; inv H1].
+-
+destruct x; try destruct s; try discriminate;
+destruct y; try destruct s; try discriminate;
+try reflexivity.
 Qed.
 
 Lemma Fle_Zconst: forall [t] (i j: Z), 
@@ -382,69 +433,62 @@ apply RIneq.IZR_le.
 destruct H; auto.
 Qed.
 
-Lemma BFLOOR_le: forall (x: ftype Tdouble), 
+Lemma BFLOOR_le: forall [t] (x: ftype t), 
        is_true (Binary.is_finite x) -> is_true (BCMP Gt false (BFLOOR x) x).
 Proof.
 intros.
 unfold BFLOOR.
 rewrite H.
-pose proof BinarySingleNaN.Bnearbyint_correct _ _ (fprec_lt_femax Tdouble) BinarySingleNaN.mode_DN
-   (Binary.B2BSN (fprec Tdouble) (femax Tdouble) x).
+pose proof BinarySingleNaN.Bnearbyint_correct _ _ (fprec_lt_femax t) BinarySingleNaN.mode_DN
+   (Binary.B2BSN (fprec t) (femax t) x).
 destruct H0 as [? [? _]].
-assert (BinarySingleNaN.is_finite (Binary.B2BSN (fprec Tdouble) (femax Tdouble) x) = true).
+assert (BinarySingleNaN.is_finite (Binary.B2BSN (fprec t) (femax t) x) = true).
 destruct x; try discriminate; auto.
 rewrite H2 in H1.
 set u := BinarySingleNaN.Bnearbyint _ _ in H0,H1|-*. clearbody u.
 rewrite FIX.round_FIX_IZR in H0.
-unfold BCMP.
-unfold extend_comp.
-unfold Binary.Bcompare.
-rewrite Binary.B2BSN_BSN2B.
-rewrite BinarySingleNaN.Bcompare_correct; auto.
-rewrite Binary.B2R_B2BSN.
-rewrite H0.
-rewrite Binary.B2R_B2BSN.
-unfold BinarySingleNaN.round_mode.
+rewrite /BCMP /extend_comp /Binary.Bcompare Binary.B2BSN_BSN2B BinarySingleNaN.Bcompare_correct //
+     Binary.B2R_B2BSN H0 Binary.B2R_B2BSN /BinarySingleNaN.round_mode.
 destruct (Rcompare _ _) eqn:?H; auto.
 pose proof Zfloor_lb (Binary.B2R _ _ x).
 apply Rcompare_not_Gt in H4.
 congruence.
 Qed.
 
-Lemma BFLOOR_le': forall (i: Z) (x: ftype Tdouble), 
+Lemma BFLOOR_le': forall [t] (i: Z) (x: ftype t), 
     is_true (Binary.is_finite x) ->
-    - 2 ^ fprec Tdouble <= i <= 2 ^ fprec Tdouble ->
-    is_true (Zconst Tdouble i <= x)%F64 ->
-   is_true (Zconst Tdouble i <= BFLOOR x)%F64.
+    - 2 ^ fprec t <= i <= 2 ^ fprec t ->
+    is_true (BCMP Gt false (Zconst t i) x) ->
+   is_true (BCMP Gt false (Zconst t i) (BFLOOR x)).
 Proof.
 intros * H REPi Hi.
-assert (FINi: is_true (Binary.is_finite (Zconst Tdouble i))) by (apply BofZ_exact; auto).
+assert (FINi: is_true (Binary.is_finite (Zconst t i))) by (apply BofZ_exact; auto).
 unfold BFLOOR.
 rewrite H.
 unfold BCMP.
 unfold extend_comp.
 unfold Binary.Bcompare.
-pose proof BinarySingleNaN.Bnearbyint_correct _ _ (fprec_lt_femax Tdouble) BinarySingleNaN.mode_DN
-   (Binary.B2BSN (fprec Tdouble) (femax Tdouble) x).
+pose proof BinarySingleNaN.Bnearbyint_correct _ _ (fprec_lt_femax t) BinarySingleNaN.mode_DN
+   (Binary.B2BSN (fprec t) (femax t) x).
 destruct H0 as [? [? ?]].
-assert (BinarySingleNaN.is_finite (Binary.B2BSN (fprec Tdouble) (femax Tdouble) x) = true).
+assert (BinarySingleNaN.is_finite (Binary.B2BSN (fprec t) (femax t) x) = true).
 destruct x; try discriminate; auto.
 rewrite H3 in H1.
 spec H2.
 destruct (BinarySingleNaN.Bnearbyint BinarySingleNaN.mode_DN _); auto.
 rewrite Binary.B2BSN_BSN2B.
 rewrite BinarySingleNaN.Bcompare_correct; auto.
-destruct (Zconst Tdouble i); try discriminate; simpl; auto.
+destruct (Zconst t i); try discriminate; simpl; auto.
 rewrite Binary.B2R_B2BSN.
 rewrite H0.
 rewrite FIX.round_FIX_IZR.
 rewrite Binary.B2R_B2BSN.
 unfold BinarySingleNaN.round_mode.
-assert (Rdefinitions.Rle (Binary.B2R (fprec Tdouble) (femax Tdouble) (Zconst Tdouble i))
-      (Rdefinitions.IZR (Zfloor (Binary.B2R (fprec Tdouble) (femax Tdouble) x)))).
+assert (Rdefinitions.Rle (Binary.B2R (fprec t) (femax t) (Zconst t i))
+      (Rdefinitions.IZR (Zfloor (Binary.B2R (fprec t) (femax t) x)))).
 2: apply Rcompare_not_Gt in H4; destruct (Rcompare _ _); try congruence.
-assert (Rdefinitions.Rle (Binary.B2R (fprec Tdouble) (femax Tdouble) (Zconst Tdouble i))
-        (Binary.B2R (fprec Tdouble) (femax Tdouble) x)). {
+assert (Rdefinitions.Rle (Binary.B2R (fprec t) (femax t) (Zconst t i))
+        (Binary.B2R (fprec t) (femax t) x)). {
   unfold BCMP in Hi.
   unfold extend_comp in Hi.
   rewrite Binary.Bcompare_correct in Hi; auto.
@@ -453,69 +497,71 @@ assert (Rdefinitions.Rle (Binary.B2R (fprec Tdouble) (femax Tdouble) (Zconst Tdo
 }
 clear Hi.
 unfold Zconst in *.
-destruct (BofZ_exact _ _ (fprec_gt_0 Tdouble) (fprec_lt_femax Tdouble) i REPi) as [? _].
-rewrite (proof_irr (Pos2Z.is_pos (fprecp Tdouble) )(fprec_gt_0 Tdouble)) in H4|-*.
+destruct (BofZ_exact _ _ (fprec_gt_0 t) (fprec_lt_femax t) i REPi) as [? _].
+rewrite (proof_irr (Pos2Z.is_pos (fprecp t) )(fprec_gt_0 t)) in H4|-*.
 rewrite H5 in H4|-*.
 pose proof Zfloor_lub _ _ H4.
 apply RIneq.IZR_le; auto.
 Qed.
 
-Lemma BFLOOR_finite: forall x, is_true (Binary.is_finite x) -> is_true (Binary.is_finite (BFLOOR x)).
+Lemma BFLOOR_finite: forall [t] (x: ftype t), is_true (Binary.is_finite x) -> is_true (Binary.is_finite (BFLOOR x)).
 Proof.
 intros.
 unfold BFLOOR.
 rewrite H.
 rewrite Binary.is_finite_BSN2B.
-decompose [and] ( BinarySingleNaN.Bnearbyint_correct _ _ (fprec_lt_femax Tdouble)
+decompose [and] ( BinarySingleNaN.Bnearbyint_correct _ _ (fprec_lt_femax t)
      BinarySingleNaN.mode_DN
-        (Binary.B2BSN (fprec Tdouble) (femax Tdouble) x)).
+        (Binary.B2BSN (fprec t) (femax t) x)).
 rewrite H2.
 rewrite Binary.is_finite_B2BSN.
 auto.
 Qed.
 
 Lemma BFLOOR_Zconst: 
- forall a, 0 <= a <= Int.max_signed ->
-  BFLOOR (Zconst Tdouble a) = Zconst Tdouble a.
+ forall [t] (a: Z),
+   -(2 ^ fprec t) <= a <= 2 ^ fprec t ->
+  BFLOOR (Zconst t a) = Zconst t a.
 Proof.
 intros.
 destruct (zeq a 0); [ destruct a; try lia; reflexivity | ].
-assert (Binary.is_finite (Zconst Tdouble a)).
-apply is_finite_Zconst. simpl; rep_lia.
-assert (is_true (Zconst Tdouble a <= Zconst Tdouble a)%F64).
+assert (Binary.is_finite (Zconst t a)).
+apply is_finite_Zconst; auto.
+assert (is_true (BCMP Gt false (Zconst t a) (Zconst t a))).
 apply BCMP_Rle; auto. apply Rle_refl.
-pose proof (BFLOOR_le (Zconst Tdouble a) H0).
-pose proof (BFLOOR_le' a (Zconst Tdouble a) H0 ltac:(simpl; rep_lia) H1).
+pose proof (BFLOOR_le (Zconst t a) H0).
+pose proof (BFLOOR_le' a (Zconst t a) H0 H H1).
 set f := BFLOOR _ in H2,H3|-*.
 clearbody f.
 clear H1.
-destruct (Zconst Tdouble a) eqn:?H; try discriminate.
+destruct (Zconst t a) eqn:?H; try discriminate; [| destruct s].
 -
-destruct a; simpl in *; try lia.
-assert (FT2R (Zconst Tdouble (Zpos p)) = FT2R (Zconst Tdouble 0)).
-rewrite H1 //.
-rewrite ?FT2R_Zconst in H4; auto; simpl; try rep_lia.
-unfold IZR in H4.
-pose proof (IPR_gt_0 p); Lra.lra.
+assert (FT2R (Zconst t a) = FT2R (Binary.B754_zero (fprec t) (femax t) s)) by congruence.
+rewrite FT2R_Zconst in H4; auto. simpl in H4. apply eq_IZR in H4. contradiction.
+- (* s = true *)
+clear H1 n H.
+destruct f; try destruct s; try discriminate; auto.
+simpl in *.
+unfold BCMP in *.
+rewrite Binary.Bcompare_swap in H3.
+set u := Binary.Bcompare _ _ _  in H2, H3.
+destruct u eqn:?H; try discriminate.
+subst u.
+simpl in *.
+destruct c; try discriminate.
+clear H2 H3.
+unfold Binary.Bcompare, BinarySingleNaN.Bcompare in H.
+simpl in H.
+destruct (e1 ?= e) eqn:?H; try discriminate.
+apply Z.compare_eq in H1. subst e1.
+inv H.
+unfold CompOpp in H2.
+destruct (Pos.compare_cont Eq m0 m ) eqn:?H; try discriminate.
+apply Pcompare_Eq_eq in H.
+subst m0.
+f_equal.
+apply proof_irr.
 -
-assert (s=false). {
-clear - H H1 n.
-unfold Zconst in H1.
-destruct a; try lia.
-unfold BofZ in H1.
-simpl in H1.
-pose proof (Binary.binary_normalize_correct _ _ (Pos2Z.is_pos 53) 
-  (fprec_lt_femax Tdouble) BinarySingleNaN.mode_NE (Z.pos p) 0 false).
-destruct (Rlt_bool _ _) in H0.
-destruct H0 as [_ [_ ?]].
-rewrite H1 in H0. simpl in H0.
-unfold Defs.F2R in H0. simpl in H0.
-rewrite Rcompare_Gt in H0.
-rewrite Rmult_1_r. unfold IZR. apply IPR_gt_0. auto.
-rewrite H1 in H0.
-inv H0.
-}
-subst s.
 clear H1 n H.
 destruct f; try destruct s; try discriminate; auto.
 simpl in *.
@@ -958,105 +1004,6 @@ rewrite Binary.Bcompare_swap.
 destruct (Binary.Bcompare _ _ y x); auto.
 destruct c; auto.
 Qed.
-
-Section RDEF.
-Import Rdefinitions.
-
-Lemma interpolate_range: forall [Nfr Nbg: nat]
-    (H0: 1 < Z.of_nat (S Nfr) <= Int.max_signed)
-    (H1: Z.of_nat (S Nbg) <= Int.max_signed)
-   (k: 'I_Nfr.+1),
-  let j := BMULT (BDIV (Zconst Tdouble (Z.of_nat k)) (Zconst Tdouble (Z.of_nat Nfr))) (Zconst Tdouble (Z.of_nat Nbg)) in
-  Binary.is_finite j = true /\   (0 <= j <= Zconst Tdouble (Z.of_nat Nbg))%F64.
-Proof.
-intros * [H2 ?] ? ?.
-unfold Zconst.
-rewrite (proof_irr (Pos2Z.is_pos (fprecp Tdouble)) (fprec_lt_femax Tdouble)).
-unfold BMULT, BDIV, BINOP.
-set (nan := FPCore.div_nan _ _ _); clearbody nan.
-set (nan' := FPCore.mult_nan _ _ _); clearbody nan'.
-set (k' := BofZ _ _ _ _ (Z.of_nat k)).
-set (Nfr' := BofZ _ _ _ _ (Z.of_nat Nfr)).
-set (Nbg' := BofZ _ _ _ _ _).
-set (prec := fprec Tdouble) in *.
-set (emax := femax Tdouble) in *.
-set (F1 := fprec_gt_0 Tdouble) in *.
-set (F2 := fprec_lt_femax Tdouble) in *.
-destruct (BofZ_exact prec emax F1 F2 (Z.of_nat Nfr)) as [EQfr [FINfr SIGNfr]];
-  [ simpl; unfold Z.pow_pos; simpl; rep_lia | ].
-destruct (BofZ_exact prec emax F1 F2 (Z.of_nat k)) as [EQk [FINk SIGNk]];
-  [pose proof ltn_ord k; simpl; unfold Z.pow_pos; simpl; rep_lia | ].
-destruct (BofZ_exact prec emax F1 F2 (Z.of_nat Nbg)) as [EQbg [FINbg SIGNbg]];
-  [simpl; unfold Z.pow_pos; simpl; rep_lia | ].
-change (BofZ _ _ _ _ (Z.of_nat k)) with k' in EQk, FINk, SIGNk.
-change (BofZ _ _ _ _ (Z.of_nat Nfr)) with Nfr' in EQfr, FINfr, SIGNfr.
-change (BofZ _ _ _ _ (Z.of_nat Nbg)) with Nbg' in EQbg, FINbg, SIGNbg.
-set (y := Binary.Bmult _ _ _ _ _ _ _ _).
-assert (Binary.is_finite y = true /\ (0 <= Binary.B2R _ _ y <=Binary.B2R _ _ Nbg')%R).
-2: destruct H0 as [? [? ?]]; split3; auto; rewrite BCMP_Rle_bool; auto; apply Rle_bool_true; auto.
-rewrite EQbg.
-pose proof Binary.Bdiv_correct prec emax F1 F2 nan BinarySingleNaN.mode_NE k' Nfr'.
-spec H0; [ clear H0 y; rewrite EQfr; intro Hx; apply RIneq.eq_IZR in Hx; lia | ].
-rewrite EQk EQfr in H0.
-set (d := Rdiv _ _) in H0.
-assert (Hd: (0 <= d <= 1)%R). {
- clear - H2. subst d. pose proof ltn_ord k.
- split.
- apply Stdlib.Rdiv_pos_compat.
- apply RIneq.IZR_le. lia.
- apply RIneq.IZR_lt. lia.
- apply Generic_proof.Rdiv_ge_mult_pos. apply RIneq.IZR_lt; lia.
- rewrite RIneq.Rmult_1_r.
- apply RIneq.IZR_le. lia.
-}
-rewrite Rlt_bool_true in H0.
-eapply Rle_lt_trans.
-apply (Rabs_round_range _ (- 2 ^ fprec Tdouble) (2 ^ fprec Tdouble) d);
-  [reflexivity | apply Rabs_le; simpl; Lra.lra].
-simpl; Lra.lra.
-assert (H3: (0 <= Generic_fmt.round Zaux.radix2 (SpecFloat.fexp prec emax) (BinarySingleNaN.round_mode BinarySingleNaN.mode_NE) d <= 1)%R). {
- clearbody d; clear - Hd.
- change 1%R with (IZR (Z.of_nat 1)).
- apply round_between_nats; auto; simpl; rep_lia. 
-}
-destruct H0 as [EQd [FINd SIGNd]].
-pose proof Binary.Bmult_correct prec emax F1 F2 nan' BinarySingleNaN.mode_NE 
-    (Binary.Bdiv prec emax F1 F2 nan BinarySingleNaN.mode_NE k' Nfr') Nbg'.
-rewrite EQd in H0.
-set (d' := Generic_fmt.round _ _ _ d) in H0,H3|-*.
-assert (Hd'': (0 <= d' * IZR (Z.of_nat Nbg) <= IZR (Z.of_nat Nbg))%R). {
-  clear - H3. split.  
-  apply RIneq.Rmult_le_pos; try Lra.lra. 
- apply RIneq.IZR_le. lia.
- rewrite -{2}(Raxioms.Rmult_1_l (IZR _)).
- apply RIneq.Rmult_le_compat_r; try Lra.lra.
- apply RIneq.IZR_le. lia.
-}
-rewrite EQbg in H0.
-set (d'' := (d' * _)%R) in Hd'', H0|-*.
-rewrite Rlt_bool_true in H0.
-   { clearbody d''; clear - Hd'' H1 .
-     eapply Rle_lt_trans.
-     apply (Rabs_round_range _ (- 2 ^ fprec Tdouble) (2 ^ fprec Tdouble)  d'').
-     reflexivity.
-     rewrite -IZR_Zpower. intro Hx; inv Hx. unfold Zaux.radix_val, Zaux.radix2.
-     apply Rabs_le. simpl. assert (IZR (Z.of_nat Nbg) <= IZR (Z.pow_pos 2 53))%R.
-     apply IZR_le. rep_lia.  Lra.lra.
-     apply bpow_lt. reflexivity. }
-destruct H0 as [EQy [FINy SIGNy]].
-change (Binary.Bmult _ _ _ _ _ _ _ _) with y in EQy, FINy, SIGNy.
-rewrite FINd FINk FINbg /= in FINy.
-split; auto.
-rewrite {}EQy.
-clearbody d'. clear EQd Hd d.
-clearbody d''.
-clear - Hd'' H1.
-apply round_between_nats; try rep_lia; auto.
-reflexivity.
-simpl. rep_lia.
-Qed.
-
-End RDEF.
 
 Ltac is_float_const A := 
    lazymatch A with
